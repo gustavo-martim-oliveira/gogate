@@ -1,117 +1,197 @@
-# GoGate API Gateway
+# GoGate — Open Source API Gateway & Load Balancer
 
-**GoGate** é um API Gateway com núcleo de alta performance em **Go** e painel administrativo reativo em **Laravel 13 + Livewire 4 + Laravel Reverb**, utilizando **PostgreSQL**, **Redis** e **Docker**.
+**Status:** EM DESENVOLVIMENTO
 
-> Status atual: **núcleo HTTP, snapshots, API keys, rate limiting Redis, balanceamento, métricas e Control Plane administrativo implementados**; reste a integração completa de ingestão de logs de requisição e observabilidade histórica no Laravel.
+O GoGate é uma solução open source para gerenciamento, proteção, roteamento e distribuição de tráfego entre APIs. O Data Plane é implementado em Go para processamento de baixa latência, enquanto o Laravel 13 + Livewire 4 forma o Control Plane administrativo.
 
----
+- Repositório: https://github.com/gustavo-martim-oliveira/gogate
+- [Roadmap oficial](./ROADMAP.md)
+- [Documentação do Gateway](./gateway/README.md)
+- [Documentação do Admin](./admin/README.md)
+- [Documentação Docker](./docker/README.md)
 
 ## Arquitetura
 
-- **Gateway (`gateway/`)**: Núcleo HTTP em Go (`net/http` e `httputil.ReverseProxy`), roteamento dinâmico thread-safe (`atomic.Pointer`) com rotas exatas, segmentos nomeados (por exemplo, `/api/orders/{id}`), curingas finais `/*`, precedência específica, prioridade de targets, `strip_prefix` e métodos HTTP, proteção contra SSRF e DNS rebinding (`net.Dialer.Control`), limite de payload, timeouts, remoção de headers hop-by-hop, logger estruturado JSON (`log/slog`), propagação de `X-Request-ID`, graceful shutdown, snapshots válidos do Control Plane, API keys SHA-256, rate limiting distribuído Redis e endpoints `/health`, `/ready` e `/metrics`.
-- **Serviço de Teste (`gateway/cmd/testservice`)**: Upstream HTTP mock em Go para validação local de rotas, query params, payloads e timeouts (`/slow`).
-- **Admin (`admin/`)**: Control Plane em Laravel 13 + Livewire 4 + Tailwind CSS (tema escuro), configurado com PostgreSQL, Redis e Laravel Reverb.
-- **Realtime (`reverb`)**: Servidor WebSocket dedicado com Laravel Reverb e Redis scaling.
-- **Workers (`queue-worker`, `scheduler`)**: Processamento assíncrono de filas e tarefas agendadas.
+### Data Plane
 
-## Autenticação por API Key
+O Gateway em Go recebe o tráfego, aplica a rota correspondente, autenticação por API Key, rate limiting, balanceamento e failover, e encaminha a requisição ao Upstream.
 
-A exigência de API Key pode ser configurada em cada Upstream e individualmente em cada rota. A política efetiva é a união das duas configurações: se o Upstream ou a rota exigir autenticação, o Gateway rejeita a requisição sem uma chave válida. Assim, uma rota não pode remover a proteção herdada do Upstream.
+### Control Plane
 
-Envie a chave em `X-API-Key` ou como `Authorization: Bearer <chave>`. Quando ambos forem enviados, `X-API-Key` tem precedência. O Gateway valida as credenciais usando o snapshot em memória e remove a API Key dos headers encaminhados ao serviço de destino. Alterações nas políticas e credenciais são aplicadas quando o próximo snapshot é sincronizado, sem reiniciar o Gateway.
+O Laravel gerencia usuários, API Clients, API Keys, Upstreams, targets, rotas, políticas de rate limiting, auditoria, incidentes e histórico de requisições. Ele publica snapshots para o Gateway e distribui atualizações por Redis e Reverb.
 
-## Portas Padrão
+## Tecnologias
 
-| Serviço | Porta | Descrição |
-| --- | --- | --- |
-| `gateway` | `8080` | API Gateway HTTP (Go) |
-| `admin` | `8000` | Painel Administrativo (Laravel 13 + Livewire 4) |
-| `reverb` | `8081` | WebSocket Server (Laravel Reverb) |
-| `postgres` | `5432` | Banco de dados PostgreSQL |
-| `redis` | `6379` | Redis (Rate Limit, Cache, Filas, Broadcasting) |
+- Go
+- Laravel 13
+- Livewire 4
+- PostgreSQL 16
+- Redis 7
+- Laravel Reverb
+- Docker Compose
+- Tailwind CSS
+- Métricas em formato textual compatível com Prometheus
 
----
+## Funcionalidades implementadas
 
-## Como Executar (Docker Compose)
+- Gateway HTTP e Reverse Proxy.
+- Roteamento dinâmico com rotas exatas, parâmetros nomeados e curingas `/*`.
+- Snapshots thread-safe atualizados periodicamente.
+- API Clients e API Keys com armazenamento por hash.
+- Proteção obrigatória por Upstream e por rota individual.
+- Headers `X-API-Key` e `Authorization: Bearer`.
+- Rate limiting distribuído com Redis.
+- Proteção SSRF e controle de métodos.
+- Múltiplos targets, pesos e prioridades.
+- Seleção ponderada por Round Robin e failover.
+- Health Checks, Circuit Breaker e estados de recuperação.
+- Request ID e logs estruturados.
+- Métricas em `/metrics`.
+- Dashboard, histórico, auditoria, incidentes e broadcasting.
 
-1. Crie o arquivo `.env` na raiz a partir do template:
+## Em desenvolvimento
+
+- Consolidação da ingestão de logs e observabilidade histórica.
+- Ampliação da cobertura de integração e concorrência.
+- Estratégias adicionais de load balancing.
+- Métricas mais detalhadas por target e consumidor.
+
+Consulte [ROADMAP.md](./ROADMAP.md) para o estado detalhado das fases.
+
+## Estrutura
+
+```text
+gateway/       Data Plane em Go
+admin/         Control Plane Laravel/Livewire
+docker/        Dockerfiles e configuração nginx/entrypoint
+docker-compose.yml
+ROADMAP.md
+```
+
+## Requisitos
+
+- Go compatível com o módulo do projeto.
+- PHP 8.4 e extensões necessárias para o Admin.
+- PostgreSQL 16 e Redis 7.
+- Node.js para os assets do Laravel.
+- Docker Compose para a stack completa.
+
+## Configuração
+
+Copie `.env.example` para `.env` na raiz e ajuste credenciais e URLs.
+
+Variáveis relevantes:
+
+| Variável | Uso |
+| --- | --- |
+| `APP_KEY` | Criptografia do Laravel |
+| `DB_*` | Conexão PostgreSQL |
+| `REDIS_*` | Conexão Redis |
+| `GOGATE_AUTO_MIGRATE` | Executa migrations no startup do Admin; padrão `true` |
+| `GATEWAY_CONTROL_PLANE_URL` | URL do snapshot Laravel |
+| `GATEWAY_INTERNAL_TOKEN` | Token interno do Control Plane |
+| `GATEWAY_SYNC_INTERVAL` | Intervalo de sincronização do snapshot |
+| `GATEWAY_REDIS_ADDR` | Redis usado pelo Gateway |
+| `GATEWAY_ALLOW_PRIVATE_UPSTREAMS` | Permite targets privados para testes/desenvolvimento |
+
+## Executar com Docker Compose
 
 ```bash
 cp .env.example .env
-```
-
-2. Defina uma `APP_KEY` válida para o Laravel (por exemplo via container PHP):
-
-```bash
-docker run --rm -v "$PWD/admin:/app" -w /app composer:2 php artisan key:generate --show
-```
-
-Copie o valor retornado para `APP_KEY=` no `.env` da raiz e ajuste as senhas/tokens locais.
-
-3. Suba toda a stack:
-
-```bash
 docker compose up -d --build
 ```
 
-4. Execute as migrations iniciais no PostgreSQL:
+Na inicialização do Admin, o entrypoint espera o PostgreSQL e executa `php artisan migrate --force --no-interaction` antes de iniciar nginx/PHP-FPM. A falha de uma migration impede o Admin de iniciar normalmente. Reverb, queue worker e scheduler aguardam o healthcheck do Admin. As migrations não são executadas por worker ou scheduler.
 
-```bash
-docker compose exec admin php artisan migrate --force
+Para desativar a execução automática temporariamente:
+
+```dotenv
+GOGATE_AUTO_MIGRATE=false
 ```
 
-5. Verifique os endpoints iniciais:
+## Executar sem Docker
 
-- Gateway Liveness: `http://localhost:8080/health`
-- Gateway Readiness: `http://localhost:8080/ready`
-- Admin Health: `http://localhost:8000/up`
-- Admin Control Plane: `http://localhost:8000`
-
----
-
-## Testes
-
-### Gateway (Go)
+Gateway:
 
 ```bash
 cd gateway
-go vet ./...
-go test -v -race ./...
+GATEWAY_ROUTES_FILE=./routes.example.json \
+GATEWAY_ALLOW_PRIVATE_UPSTREAMS=true \
+go run ./cmd/gateway
 ```
 
-### Teste local do Gateway HTTP com serviço mock (sem Docker)
-
-Em um terminal, inicie o serviço upstream de teste:
+Serviço upstream mock:
 
 ```bash
 cd gateway
 go run ./cmd/testservice -port 9001 -name users-service
 ```
 
-Em outro terminal, inicie o GoGate apontando para `routes.example.json`:
+Admin:
+
+```bash
+cd admin
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
+php artisan serve
+npm install
+npm run dev
+```
+
+## Configuração de rota
+
+```json
+[
+  {
+    "id": "users",
+    "name": "users-api",
+    "path": "/api/users/*",
+    "methods": ["GET", "POST"],
+    "upstream_url": "http://127.0.0.1:9001",
+    "strip_prefix": false,
+    "is_active": true,
+    "require_api_key": false
+  }
+]
+```
+
+Upstreams com múltiplos targets são fornecidos pelo snapshot do Laravel. Targets são selecionados por prioridade, peso e estado de health.
+
+## API Key
+
+```bash
+curl -H "X-API-Key: SUA_API_KEY" http://localhost:8080/api/users/42
+curl -H "Authorization: Bearer SUA_API_KEY" http://localhost:8080/api/users/42
+```
+
+Quando os dois headers forem enviados, `X-API-Key` prevalece. A chave não é encaminhada ao destino.
+
+## Endpoints
+
+| Endpoint | Descrição |
+| --- | --- |
+| `GET /health` | Liveness |
+| `GET /ready` | Readiness |
+| `GET /metrics` | Métricas em formato textual |
+
+## Testes
 
 ```bash
 cd gateway
-GATEWAY_ROUTES_FILE=./routes.example.json GATEWAY_ALLOW_PRIVATE_UPSTREAMS=true go run ./cmd/gateway
+go vet ./...
+go test ./...
+
+cd ../admin
+php artisan test
+vendor/bin/pint --test
 ```
 
-Teste o encaminhamento:
+## Contribuir
 
-```bash
-curl -i http://localhost:8080/api/users/42?active=true
-```
+Crie uma branch a partir da branch principal, preserve os padrões existentes, adicione testes focados e valide o Gateway e o Admin localmente sem dependência de Docker.
 
-### Métricas e histórico de requisições
+## Licença
 
-- Métricas do processo: `http://localhost:8080/metrics`
-- O Gateway publica resumos no Redis na lista `gogate:gateway-request-logs`.
-- O scheduler Laravel executa `gogate:drain-request-logs` a cada minuto e persiste o histórico em PostgreSQL.
-- Mudanças administrativas são retransmitidas pelo Reverb no canal público `gogate.operations`.
-- Eventos operacionais de health, circuit breaker e failover são publicados no Redis, processados com reserva/ack e deduplicação no Laravel, e retransmitidos pelo canal privado `gogate.incidents`. Targets exibem os estados `HEALTHY`, `UNHEALTHY` e `RECOVERING`; o failover prioriza targets ativos e saudáveis conforme a prioridade configurada.
-- Requisições GET/HEAD/OPTIONS podem executar failover entre targets healthy. POST/PUT/PATCH/DELETE só repetem com `Idempotency-Key` ou `GATEWAY_RETRY_NON_IDEMPOTENT=true`.
-
-### Admin (Laravel / Livewire)
-
-```bash
-docker compose exec admin php artisan test
-```
+Nenhum arquivo de licença foi encontrado no repositório. A licença não foi definida neste projeto.

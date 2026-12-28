@@ -69,6 +69,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      admin:
+        condition: service_healthy
     networks:
       - gogate-network
 
@@ -87,6 +89,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      admin:
+        condition: service_healthy
     networks:
       - gogate-network
 
@@ -104,6 +108,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      admin:
         condition: service_healthy
     networks:
       - gogate-network

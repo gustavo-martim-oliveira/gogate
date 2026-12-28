@@ -16,13 +16,6 @@ Route::middleware('guest')->group(function (): void {
     Route::get('/login', Login::class)->name('login');
 });
 
-Route::get('/force', function () {
-    dd('aqui');
-    auth()->loginUsingId(1);
-
-    return redirect()->route('dashboard');
-})->name('force');
-
 Route::post('/logout', LogoutController::class)
     ->middleware('auth')
     ->name('logout');
