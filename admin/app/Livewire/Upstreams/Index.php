@@ -1,0 +1,261 @@
+<?php
+
+namespace App\Livewire\Upstreams;
+
+use App\Enums\LoadBalancerAlgorithm;
+use App\Livewire\Concerns\AuthorizesAdminActions;
+use App\Models\Upstream;
+use App\Models\UpstreamTarget;
+use App\Services\UpstreamUrlValidator;
+use Illuminate\Contracts\View\View;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+#[Layout('layouts::app')]
+#[Title('Upstreams & Targets — GoGate')]
+class Index extends Component
+{
+    use AuthorizesAdminActions, WithPagination;
+
+    public ?int $editingId = null;
+
+    public string $name = '';
+
+    public string $description = '';
+
+    public string $algorithm = 'round_robin';
+
+    public bool $isActive = true;
+
+    public bool $requireApiKey = false;
+
+    public ?int $targetUpstreamId = null;
+
+    public string $targetUrl = '';
+
+    public int $targetWeight = 1;
+
+    public int $targetPriority = 100;
+
+    public bool $targetHealthy = true;
+
+    public bool $targetActive = true;
+
+    public ?int $confirmingDeleteId = null;
+
+    public ?string $feedbackMessage = null;
+
+    public ?string $errorMessage = null;
+
+    public function mount(): void
+    {
+        $this->authorizeAdmin();
+    }
+
+    #[On('gogate-incident-alert')]
+    public function refreshTargetHealth(): void
+    {
+        $this->authorizeAdmin();
+    }
+
+    public function saveUpstream(): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $validated = $this->validate([
+            'name' => ['required', 'string', 'max:120', Rule::unique('upstreams', 'name')->ignore($this->editingId)],
+            'description' => ['nullable', 'string', 'max:500'],
+            'algorithm' => ['required', Rule::enum(LoadBalancerAlgorithm::class)],
+            'isActive' => ['boolean'],
+            'requireApiKey' => ['boolean'],
+        ]);
+
+        if ($this->editingId !== null) {
+            $upstream = Upstream::query()->findOrFail($this->editingId);
+            $upstream->update([
+                'name' => $validated['name'],
+                'description' => $validated['description'] ?: null,
+                'algorithm' => $validated['algorithm'],
+                'is_active' => $validated['isActive'],
+                'require_api_key' => $validated['requireApiKey'],
+            ]);
+            $this->audit('upstream.updated', 'upstream', $upstream->id, ['name' => $upstream->name]);
+            $this->feedbackMessage = "Upstream '{$upstream->name}' updated.";
+        } else {
+            $upstream = Upstream::query()->create([
+                'name' => $validated['name'],
+                'description' => $validated['description'] ?: null,
+                'algorithm' => $validated['algorithm'],
+                'is_active' => $validated['isActive'],
+                'require_api_key' => $validated['requireApiKey'],
+            ]);
+            $this->audit('upstream.created', 'upstream', $upstream->id, ['name' => $upstream->name]);
+            $this->feedbackMessage = "Upstream '{$upstream->name}' created.";
+            $this->targetUpstreamId = $upstream->id;
+        }
+
+        $this->resetUpstreamForm();
+    }
+
+    public function editUpstream(int $id): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $upstream = Upstream::query()->findOrFail($id);
+        $this->editingId = $upstream->id;
+        $this->name = $upstream->name;
+        $this->description = (string) ($upstream->description ?? '');
+        $this->algorithm = $upstream->algorithm->value;
+        $this->isActive = $upstream->is_active;
+        $this->requireApiKey = $upstream->require_api_key;
+    }
+
+    public function cancelEdit(): void
+    {
+        $this->resetUpstreamForm();
+    }
+
+    public function toggleUpstreamActive(int $id): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $upstream = Upstream::query()->findOrFail($id);
+        $upstream->update(['is_active' => ! $upstream->is_active]);
+        $this->audit('upstream.toggled', 'upstream', $upstream->id, ['is_active' => $upstream->is_active]);
+    }
+
+    public function confirmDelete(int $id): void
+    {
+        $this->authorizeAdmin();
+        $this->confirmingDeleteId = $id;
+    }
+
+    public function deleteUpstream(int $id): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $upstream = Upstream::query()->withCount('routes')->findOrFail($id);
+        if ($upstream->routes_count > 0) {
+            $this->errorMessage = "Cannot delete upstream '{$upstream->name}' while {$upstream->routes_count} route(s) reference it.";
+            $this->confirmingDeleteId = null;
+
+            return;
+        }
+
+        $name = $upstream->name;
+        $upstream->delete();
+        $this->audit('upstream.deleted', 'upstream', $id, ['name' => $name]);
+        $this->confirmingDeleteId = null;
+        $this->feedbackMessage = "Upstream '{$name}' deleted.";
+    }
+
+    public function selectForTargets(int $upstreamId): void
+    {
+        $this->authorizeAdmin();
+        $this->targetUpstreamId = $upstreamId;
+    }
+
+    public function addTarget(UpstreamUrlValidator $validator): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $validated = $this->validate([
+            'targetUpstreamId' => ['required', 'integer', 'exists:upstreams,id'],
+            'targetUrl' => ['required', 'string', 'max:500'],
+            'targetWeight' => ['required', 'integer', 'min:1', 'max:1000'],
+            'targetPriority' => ['required', 'integer', 'min:1', 'max:65535'],
+            'targetHealthy' => ['boolean'],
+            'targetActive' => ['boolean'],
+        ]);
+
+        if ($urlError = $validator->validate($validated['targetUrl'], true)) {
+            $this->addError('targetUrl', $urlError);
+
+            return;
+        }
+
+        $target = UpstreamTarget::query()->create([
+            'upstream_id' => $validated['targetUpstreamId'],
+            'url' => rtrim(trim($validated['targetUrl']), '/'),
+            'weight' => $validated['targetWeight'],
+            'priority' => $validated['targetPriority'],
+            'is_healthy' => $validated['targetHealthy'],
+            'health_state' => $validated['targetHealthy'] ? 'HEALTHY' : 'UNHEALTHY',
+            'is_active' => $validated['targetActive'],
+        ]);
+
+        $this->audit('upstream_target.created', 'upstream_target', $target->id, [
+            'upstream_id' => $target->upstream_id,
+            'url' => $target->url,
+        ]);
+
+        $this->targetUrl = '';
+        $this->targetWeight = 1;
+        $this->targetPriority = 100;
+        $this->targetHealthy = true;
+        $this->targetActive = true;
+        $this->feedbackMessage = 'Target added to upstream.';
+    }
+
+    public function toggleTargetActive(int $targetId): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $target = UpstreamTarget::query()->findOrFail($targetId);
+        $target->update(['is_active' => ! $target->is_active]);
+        $this->audit('upstream_target.active_toggled', 'upstream_target', $target->id, [
+            'is_active' => $target->is_active,
+        ]);
+    }
+
+    public function deleteTarget(int $targetId): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $target = UpstreamTarget::query()->findOrFail($targetId);
+        $url = $target->url;
+        $target->delete();
+
+        $this->audit('upstream_target.deleted', 'upstream_target', $targetId, ['url' => $url]);
+        $this->feedbackMessage = 'Upstream target removed.';
+    }
+
+    public function render(): View
+    {
+        return view('livewire.upstreams.index', [
+            'upstreams' => Upstream::query()
+                ->with(['targets', 'routes:id,upstream_id'])
+                ->orderBy('name')
+                ->paginate(10),
+            'allUpstreams' => Upstream::query()->orderBy('name')->get(['id', 'name']),
+            'algorithms' => LoadBalancerAlgorithm::cases(),
+        ]);
+    }
+
+    private function resetUpstreamForm(): void
+    {
+        $this->editingId = null;
+        $this->name = '';
+        $this->description = '';
+        $this->algorithm = LoadBalancerAlgorithm::RoundRobin->value;
+        $this->isActive = true;
+        $this->requireApiKey = false;
+    }
+
+    private function resetMessages(): void
+    {
+        $this->feedbackMessage = null;
+        $this->errorMessage = null;
+    }
+}

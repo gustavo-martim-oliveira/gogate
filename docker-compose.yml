@@ -1,0 +1,154 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/gateway/Dockerfile
+    container_name: gogate-gateway
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - gogate-network
+
+  admin:
+    build:
+      context: .
+      dockerfile: docker/admin/Dockerfile
+      args:
+        VITE_REVERB_APP_KEY: ${REVERB_APP_KEY:-gogate-local-reverb-key}
+        VITE_REVERB_HOST: ${VITE_REVERB_HOST:-localhost}
+        VITE_REVERB_PORT: ${REVERB_PORT:-8081}
+        VITE_REVERB_SCHEME: ${REVERB_SCHEME:-http}
+    container_name: gogate-admin
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/up || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    networks:
+      - gogate-network
+
+  reverb:
+    build:
+      context: .
+      dockerfile: docker/reverb/Dockerfile
+    image: gogate-php-cli:local
+    container_name: gogate-reverb
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8081"]
+    ports:
+      - "${REVERB_PORT:-8081}:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - gogate-network
+
+  queue-worker:
+    build:
+      context: .
+      dockerfile: docker/reverb/Dockerfile
+    image: gogate-php-cli:local
+    container_name: gogate-queue-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--timeout=90"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - gogate-network
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/reverb/Dockerfile
+    image: gogate-php-cli:local
+    container_name: gogate-scheduler
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - gogate-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: gogate-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-gogate}
+      POSTGRES_USER: ${DB_USERNAME:-gogate}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me_postgres_password}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-gogate} -d ${DB_DATABASE:-gogate}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - gogate-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: gogate-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - gogate-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  gogate-network:
+    driver: bridge

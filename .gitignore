@@ -1,0 +1,39 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Go
+gateway/bin/
+gateway/tmp/
+*.exe
+*.out
+*.test
+
+# Laravel / PHP
+admin/vendor/
+admin/node_modules/
+admin/public/build/
+admin/public/hot
+admin/storage/*.key
+admin/storage/app/public/*
+!admin/storage/app/public/.gitkeep
+admin/storage/framework/cache/data/*
+!admin/storage/framework/cache/data/.gitkeep
+admin/storage/framework/sessions/*
+!admin/storage/framework/sessions/.gitkeep
+admin/storage/framework/testing/*
+admin/storage/framework/views/*
+!admin/storage/framework/views/.gitkeep
+admin/storage/logs/*.log
+admin/bootstrap/cache/*.php
+!admin/bootstrap/cache/.gitignore
+admin/.phpunit.result.cache
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

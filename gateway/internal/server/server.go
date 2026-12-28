@@ -1,0 +1,418 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/gustavo/gogate/gateway/internal/config"
+	"github.com/gustavo/gogate/gateway/internal/controlplane"
+	"github.com/gustavo/gogate/gateway/internal/proxy"
+	"github.com/gustavo/gogate/gateway/internal/ratelimit"
+	"github.com/gustavo/gogate/gateway/internal/router"
+)
+
+type contextKey string
+
+const requestIDContextKey contextKey = "request_id"
+const apiClientContextKey contextKey = "api_client"
+
+// APIClientIdentity identifies the API client authenticated for the current request.
+type APIClientIdentity struct {
+	ID       int64
+	Name     string
+	APIKeyID int64
+}
+
+// APIClientFromContext returns the authenticated API client associated with ctx.
+func APIClientFromContext(ctx context.Context) (APIClientIdentity, bool) {
+	client, ok := ctx.Value(apiClientContextKey).(APIClientIdentity)
+
+	return client, ok
+}
+
+// Server wraps the GoGate HTTP server, health readiness state, router, and reverse proxy.
+type Server struct {
+	httpServer     *http.Server
+	logger         *slog.Logger
+	router         *router.Router
+	proxy          *proxy.Handler
+	maxBodyBytes   int64
+	ready          atomic.Bool
+	controlPlane   *controlplane.Syncer
+	rateLimiter    *ratelimit.Limiter
+	requestsTotal  atomic.Uint64
+	requestsFailed atomic.Uint64
+}
+
+// New constructs a configured HTTP server with liveness/readiness endpoints and proxy routing.
+func New(cfg config.Config, logger *slog.Logger, rtr *router.Router, proxyHandler *proxy.Handler) *Server {
+	s := &Server{
+		logger:       logger,
+		router:       rtr,
+		proxy:        proxyHandler,
+		maxBodyBytes: cfg.MaxBodyBytes,
+	}
+	s.ready.Store(true)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /ready", s.handleReady)
+	mux.HandleFunc("GET /metrics", s.handleMetrics)
+	mux.HandleFunc("/", s.handleProxy)
+
+	handler := s.requestIDMiddleware(s.loggingMiddleware(mux))
+
+	s.httpServer = &http.Server{
+		Addr:         cfg.Address(),
+		Handler:      handler,
+		ReadTimeout:  cfg.ReadTimeout,
+		WriteTimeout: cfg.WriteTimeout,
+		IdleTimeout:  cfg.IdleTimeout,
+	}
+
+	return s
+}
+
+// Handler exposes the wrapped HTTP handler for testing with httptest.
+func (s *Server) Handler() http.Handler {
+	return s.httpServer.Handler
+}
+
+// SetReady toggles whether the gateway reports ready to accept traffic.
+func (s *Server) SetReady(ready bool) {
+	s.ready.Store(ready)
+}
+
+func (s *Server) SetControlPlane(syncer *controlplane.Syncer) {
+	s.controlPlane = syncer
+}
+
+func (s *Server) SetRateLimiter(limiter *ratelimit.Limiter) {
+	s.rateLimiter = limiter
+}
+
+// Start begins listening for incoming HTTP connections.
+func (s *Server) Start() error {
+	s.logger.Info("starting gogate http server", "addr", s.httpServer.Addr)
+	return s.httpServer.ListenAndServe()
+}
+
+// Shutdown marks the instance as not ready and gracefully drains active requests.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.ready.Store(false)
+	s.logger.Info("shutting down gogate http server")
+	return s.httpServer.Shutdown(ctx)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "ok",
+		"service": "gogate-gateway",
+	})
+}
+
+func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
+	if !s.ready.Load() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"status":  "not_ready",
+			"service": "gogate-gateway",
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "ready",
+		"service": "gogate-gateway",
+	})
+}
+
+func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	_, _ = w.Write([]byte(
+		"# HELP gogate_requests_total Total HTTP requests handled by the gateway.\n" +
+			"# TYPE gogate_requests_total counter\n" +
+			"gogate_requests_total " + strconv.FormatUint(s.requestsTotal.Load(), 10) + "\n" +
+			"# HELP gogate_request_errors_total HTTP requests ending with status 400 or above.\n" +
+			"# TYPE gogate_request_errors_total counter\n" +
+			"gogate_request_errors_total " + strconv.FormatUint(s.requestsFailed.Load(), 10) + "\n" +
+			"# HELP gogate_gateway_up Whether the gateway process is up.\n" +
+			"# TYPE gogate_gateway_up gauge\n" +
+			"gogate_gateway_up 1\n",
+	))
+}
+
+func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
+	requestID, _ := r.Context().Value(requestIDContextKey).(string)
+
+	if s.router == nil || s.proxy == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"error":      "gateway routing is not initialized",
+			"code":       "gateway_uninitialized",
+			"request_id": requestID,
+		})
+		return
+	}
+
+	if s.maxBodyBytes > 0 && r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, s.maxBodyBytes)
+	}
+
+	match, err := s.router.Match(r.Method, r.URL.Path)
+	if err != nil {
+		var methodErr *router.MethodNotAllowedError
+		if errors.As(err, &methodErr) {
+			if len(methodErr.AllowedMethods) > 0 {
+				w.Header().Set("Allow", strings.Join(methodErr.AllowedMethods, ", "))
+			}
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
+				"error":      "method not allowed for route",
+				"code":       "method_not_allowed",
+				"request_id": requestID,
+			})
+			return
+		}
+
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error":      "no matching route found",
+			"code":       "route_not_found",
+			"request_id": requestID,
+		})
+		return
+	}
+
+	var snapshot *controlplane.Snapshot
+	if s.controlPlane != nil {
+		snapshot = s.controlPlane.CurrentSnapshot()
+	}
+
+	r, apiKeyHash, authErr := authenticateAPIKey(r, snapshot, match.Route.RequireAPIKey)
+	if authErr != nil {
+		writeJSON(w, authErr.statusCode, map[string]string{
+			"error":      authErr.message,
+			"code":       authErr.code,
+			"request_id": requestID,
+		})
+		return
+	}
+
+	if snapshot != nil {
+		if match.Route.RateLimitPolicyID != "" && s.rateLimiter != nil {
+			policyID, parseErr := strconv.ParseInt(match.Route.RateLimitPolicyID, 10, 64)
+			if parseErr == nil {
+				if policy, ok := snapshot.Policies[policyID]; ok {
+					identity := r.RemoteAddr
+					if apiKeyHash != "" {
+						identity = apiKeyHash
+					}
+					limitKey := "gogate:ratelimit:" + match.Route.RateLimitPolicyID + ":" + sha256Hex(identity)
+					result, limitErr := s.rateLimiter.Allow(
+						r.Context(),
+						limitKey,
+						policy.MaxRequests,
+						time.Duration(policy.WindowSeconds)*time.Second,
+					)
+					if limitErr != nil {
+						s.logger.Warn("distributed rate limiter unavailable; allowing request",
+							"request_id", requestID,
+							"route", match.Route.Name,
+							"error", limitErr,
+						)
+					} else {
+						w.Header().Set("X-RateLimit-Limit", strconv.Itoa(policy.MaxRequests))
+						w.Header().Set("X-RateLimit-Remaining", strconv.FormatInt(result.Remaining, 10))
+						if !result.Allowed {
+							w.Header().Set("Retry-After", strconv.FormatInt(int64(result.RetryAfter.Seconds()), 10))
+							writeJSON(w, http.StatusTooManyRequests, map[string]string{
+								"error":      "rate limit exceeded",
+								"code":       "rate_limit_exceeded",
+								"request_id": requestID,
+							})
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+
+	s.proxy.Forward(w, r, match, requestID)
+}
+
+type authenticationError struct {
+	statusCode int
+	code       string
+	message    string
+}
+
+func authenticateAPIKey(r *http.Request, snapshot *controlplane.Snapshot, required bool) (*http.Request, string, *authenticationError) {
+	plainKey := extractGatewayAPIKey(r)
+	if snapshot == nil {
+		if required || plainKey != "" {
+			return r, "", &authenticationError{
+				statusCode: http.StatusServiceUnavailable,
+				code:       "authentication_unavailable",
+				message:    "API key validation is temporarily unavailable",
+			}
+		}
+		return r, "", nil
+	}
+
+	if plainKey == "" {
+		if required {
+			return r, "", &authenticationError{
+				statusCode: http.StatusUnauthorized,
+				code:       "api_key_required",
+				message:    "API key is required",
+			}
+		}
+		return r, "", nil
+	}
+
+	keyHash := sha256Hex(plainKey)
+	record, ok := snapshot.APIKeysByHash[keyHash]
+	if !ok || subtle.ConstantTimeCompare([]byte(record.KeyHash), []byte(keyHash)) != 1 ||
+		!record.IsActive || !record.ClientIsActive {
+		return r, "", &authenticationError{
+			statusCode: http.StatusUnauthorized,
+			code:       "invalid_api_key",
+			message:    "The provided API key is invalid",
+		}
+	}
+	if record.ExpiresAt != nil && !time.Now().Before(*record.ExpiresAt) {
+		return r, "", &authenticationError{
+			statusCode: http.StatusUnauthorized,
+			code:       "expired_api_key",
+			message:    "The provided API key has expired",
+		}
+	}
+
+	ctx := context.WithValue(r.Context(), apiClientContextKey, APIClientIdentity{
+		ID:       record.APIClientID,
+		Name:     record.ClientName,
+		APIKeyID: record.ID,
+	})
+
+	return r.WithContext(ctx), keyHash, nil
+}
+
+func (s *Server) requestIDMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestID := r.Header.Get("X-Request-ID")
+		if requestID == "" {
+			requestID = generateRequestID()
+		}
+
+		w.Header().Set("X-Request-ID", requestID)
+		ctx := context.WithValue(r.Context(), requestIDContextKey, requestID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		recorder := &statusRecorder{
+			ResponseWriter: w,
+			statusCode:     http.StatusOK,
+		}
+
+		next.ServeHTTP(recorder, r)
+
+		duration := time.Since(start)
+		s.requestsTotal.Add(1)
+		if recorder.statusCode >= http.StatusBadRequest {
+			s.requestsFailed.Add(1)
+		}
+		requestID, _ := r.Context().Value(requestIDContextKey).(string)
+
+		s.logger.Info("http_request",
+			"request_id", requestID,
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", recorder.statusCode,
+			"duration_ms", float64(duration.Microseconds())/1000.0,
+		)
+
+		if s.rateLimiter != nil {
+			routeID := ""
+			upstreamID := ""
+			if match, err := s.router.Match(r.Method, r.URL.Path); err == nil {
+				routeID = match.Route.ID
+				upstreamID = match.Route.UpstreamID
+			}
+			payload := map[string]any{
+				"request_id":       requestID,
+				"route_id":         routeID,
+				"upstream_id":      upstreamID,
+				"method":           r.Method,
+				"path":             r.URL.Path,
+				"response_status":  recorder.statusCode,
+				"response_time_ms": duration.Milliseconds(),
+				"ip_address":       r.RemoteAddr,
+				"created_at":       time.Now().UTC().Format(time.RFC3339),
+			}
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				if err := s.rateLimiter.RecordRequest(ctx, payload); err != nil {
+					s.logger.Warn("failed to record gateway request log", "request_id", requestID, "error", err)
+				}
+			}()
+		}
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func (r *statusRecorder) WriteHeader(statusCode int) {
+	r.statusCode = statusCode
+	r.ResponseWriter.WriteHeader(statusCode)
+}
+
+func writeJSON(w http.ResponseWriter, statusCode int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func generateRequestID() string {
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err != nil {
+		return "req-fallback"
+	}
+	return hex.EncodeToString(buf)
+}
+
+func extractGatewayAPIKey(r *http.Request) string {
+	// X-API-Key takes precedence if both supported headers are present.
+	if key := strings.TrimSpace(r.Header.Get("X-API-Key")); key != "" {
+		return key
+	}
+	authorization := strings.TrimSpace(r.Header.Get("Authorization"))
+	if strings.HasPrefix(strings.ToLower(authorization), "bearer ") {
+		key := strings.TrimSpace(authorization[len("Bearer "):])
+		if strings.HasPrefix(key, "gg_") {
+			return key
+		}
+	}
+	return ""
+}
+
+func sha256Hex(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}

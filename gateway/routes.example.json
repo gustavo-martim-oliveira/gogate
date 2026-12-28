@@ -1,0 +1,32 @@
+[
+  {
+    "id": "route-users",
+    "name": "users-service",
+    "path": "/api/users/*",
+    "methods": ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    "upstream_id": "upstream-users",
+    "upstream_url": "http://127.0.0.1:9001",
+    "strip_prefix": true,
+    "is_active": true
+  },
+  {
+    "id": "route-orders",
+    "name": "orders-service",
+    "path": "/api/orders/*",
+    "methods": ["GET", "POST"],
+    "upstream_id": "upstream-orders",
+    "upstream_url": "http://127.0.0.1:9002",
+    "strip_prefix": false,
+    "is_active": true
+  },
+  {
+    "id": "route-products",
+    "name": "products-service",
+    "path": "/api/products/*",
+    "methods": ["GET"],
+    "upstream_id": "upstream-products",
+    "upstream_url": "http://127.0.0.1:9003",
+    "strip_prefix": true,
+    "is_active": true
+  }
+]

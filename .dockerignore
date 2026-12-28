@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+!.env.example
+admin/.env
+admin/vendor
+admin/node_modules
+admin/public/build
+admin/public/hot
+admin/database/database.sqlite
+admin/storage/logs/*.log
+gateway/bin
+gateway/tmp
