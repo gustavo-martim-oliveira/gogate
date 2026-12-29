@@ -28,6 +28,29 @@ type Options struct {
 	FailOnUpstream5xx     bool
 }
 
+type diagnosticsContextKey struct{}
+
+// RequestDiagnostics captures the selected destination and outcome for request-log persistence.
+type RequestDiagnostics struct {
+	TargetID         string
+	TargetURL        string
+	Attempts         int
+	FailoverExecuted bool
+	Error            string
+}
+
+// WithDiagnostics attaches a mutable diagnostics record to the request context.
+func WithDiagnostics(ctx context.Context) (context.Context, *RequestDiagnostics) {
+	diagnostics := &RequestDiagnostics{Attempts: 1}
+	return context.WithValue(ctx, diagnosticsContextKey{}, diagnostics), diagnostics
+}
+
+// DiagnosticsFromContext returns the diagnostics record associated with a request.
+func DiagnosticsFromContext(ctx context.Context) *RequestDiagnostics {
+	diagnostics, _ := ctx.Value(diagnosticsContextKey{}).(*RequestDiagnostics)
+	return diagnostics
+}
+
 // Handler forwards matched HTTP requests to upstream services via httputil.ReverseProxy.
 type Handler struct {
 	transport             *http.Transport
@@ -83,9 +106,21 @@ func New(opts Options, logger *slog.Logger) *Handler {
 }
 
 // Forward validates the target upstream and proxies the HTTP request.
+func (h *Handler) TargetMetricsSnapshot() []health.TargetRecord {
+	if h.health == nil {
+		return nil
+	}
+	return h.health.TargetMetricsSnapshot()
+}
+
+// Forward validates the target upstream and proxies the HTTP request.
 func (h *Handler) Forward(w http.ResponseWriter, r *http.Request, match router.MatchResult, requestID string) {
 	candidates := h.availableCandidates(match.Route)
+	diagnostics := DiagnosticsFromContext(r.Context())
 	if len(candidates) == 0 {
+		if diagnostics != nil {
+			diagnostics.Error = "no healthy destination available"
+		}
 		if h.health != nil {
 			h.health.PublishNoHealthy(match.Route.Name, match.Route.UpstreamName, requestID, "no healthy destination available")
 		}
@@ -117,9 +152,26 @@ func (h *Handler) Forward(w http.ResponseWriter, r *http.Request, match router.M
 	var lastRecorder *httptest.ResponseRecorder
 	for _, candidateURL := range candidates {
 		attempts++
+		attemptStarted := time.Now()
+		if h.health != nil {
+			h.health.RecordTargetRequestStart(candidateURL)
+		}
+		if diagnostics != nil {
+			diagnostics.TargetURL = candidateURL
+			diagnostics.TargetID = targetIDByURL(match.Route, candidateURL)
+			diagnostics.Attempts = attempts
+			diagnostics.FailoverExecuted = attempts > 1
+			diagnostics.Error = ""
+		}
 		targetURL, err := ValidateUpstreamURL(candidateURL, h.allowPrivateUpstreams)
 		if err != nil {
+			if diagnostics != nil {
+				diagnostics.Error = err.Error()
+			}
 			h.markFailure(candidateURL, requestID, err.Error())
+			if h.health != nil {
+				h.health.RecordTargetResult(candidateURL, false, time.Since(attemptStarted), false, true, attempts > 1)
+			}
 			continue
 		}
 
@@ -167,17 +219,30 @@ func (h *Handler) Forward(w http.ResponseWriter, r *http.Request, match router.M
 
 		status := recorder.Code
 		failed := transportFailure || (h.failOnUpstream5xx && status >= http.StatusInternalServerError)
+		latency := time.Since(attemptStarted)
 		if failed {
 			reason := http.StatusText(status)
 			if transportFailure {
 				reason = "upstream transport failure"
 			}
+			if diagnostics != nil {
+				diagnostics.Error = reason
+			}
 			h.markFailure(candidateURL, requestID, reason)
+			if h.health != nil {
+				h.health.RecordTargetResult(candidateURL, false, latency, status == http.StatusGatewayTimeout, transportFailure, attempts > 1)
+			}
 			if attempts < len(candidates) && retryAllowed {
 				continue
 			}
 		} else {
+			if diagnostics != nil {
+				diagnostics.Error = ""
+			}
 			h.markSuccess(candidateURL, requestID)
+			if h.health != nil {
+				h.health.RecordTargetResult(candidateURL, true, latency, false, false, attempts > 1)
+			}
 			if attempts > 1 && h.health != nil {
 				h.health.PublishFailover(match.Route.Name, match.Route.UpstreamName, originalTarget, candidateURL, requestID, "success", attempts)
 			}
@@ -240,6 +305,15 @@ func (h *Handler) markFailure(url, requestID, errMessage string) {
 		return
 	}
 	h.health.RecordFailure(url, requestID, errMessage)
+}
+
+func targetIDByURL(route router.Route, targetURL string) string {
+	for i, url := range route.UpstreamURLs {
+		if url == targetURL && i < len(route.TargetIDs) {
+			return route.TargetIDs[i]
+		}
+	}
+	return ""
 }
 
 func (h *Handler) markSuccess(url, requestID string) {

@@ -1,6 +1,6 @@
 # GoGate Roadmap
 
-Versão atual: **0.4.0**
+Versão atual: **0.5.0**
 
 **GoGate — Open Source API Gateway & Load Balancer**
 
@@ -42,6 +42,8 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 ## Fase 3 — Load Balancing e disponibilidade
 
 - [x] **Concluído**: Múltiplos targets por Upstream.
+- [x] **Concluído**: Gerenciamento individual de estado, edição e verificação manual de targets.
+- [x] **Concluído**: Rate Limiting individual por target com Redis.
 - [x] **Concluído**: Peso por target.
 - [x] **Concluído**: Prioridade por target.
 - [x] **Concluído**: Seleção ponderada com Round Robin.
@@ -58,12 +60,14 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Bloqueio de retry em métodos não idempotentes, salvo configuração ou `Idempotency-Key`.
 - [ ] **Planejado**: Resolver afinidade confiável quando o Gateway ficar atrás de proxies configuráveis.
 - [ ] **Planejado**: Estratégias explícitas de failback.
-- [ ] **Planejado**: Métricas individuais por target e histórico de disponibilidade.
+- [x] **Concluído**: Métricas individuais por target com requisições, sucesso, erro, latência, timeouts, falhas de conexão e failovers.
 
 
 ## Fase 4 — Observabilidade
 
 - [x] **Concluído**: Dashboard administrativo.
+- [x] **Concluído**: Atualização automática da Dashboard por polling Livewire com intervalo controlado.
+- [x] **Concluído**: Notificações administrativas Toastr para sucesso, erro e feedback de sessão.
 - [x] **Concluído**: Métricas Prometheus no endpoint `/metrics`.
 - [x] **Concluído**: `X-Request-ID` e logs estruturados JSON no Gateway.
 - [x] **Concluído**: Histórico de requisições via Redis e scheduler Laravel.
@@ -71,20 +75,20 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Interface Gateway Request Logs com filtros, indicadores e agregações reais.
 - [x] **Concluído**: Broadcasting de operações e incidentes.
 - [x] **Concluído**: Eventos Redis para health, circuit breaker e failover.
-- [ ] **Em andamento**: Cobrir e consolidar a ingestão completa de logs e métricas no Laravel.
-- [ ] **Planejado**: Gráficos de tráfego por rota.
-- [ ] **Planejado**: Distribuição de requisições por target.
-- [ ] **Planejado**: Latência individual e percentis.
-- [ ] **Planejado**: Histórico de disponibilidade.
+- [x] **Concluído**: Métricas agregadas por hora por Target no PostgreSQL com P50/P95/P99.
+- [x] **Concluído**: Dashboard com filtros por período, Upstream, rota, Target e status HTTP.
+- [x] **Concluído**: Gráficos reais de tráfego, status HTTP e distribuição por Target.
+- [x] **Concluído**: Retenção configurável de logs e métricas agregadas.
+- [ ] **Planejado**: Histórico visual completo de disponibilidade por Target.
 - [ ] **Planejado**: Taxa de erros e alertas configuráveis.
 - [ ] **Planejado**: Exportação e análise externa das métricas.
 
 ## Fase 5 — Estabilidade e comunidade
 
-- [ ] **Planejado**: Testes unitários mais abrangentes.
+- [x] **Concluído**: Testes unitários adicionais para métricas, Health Check, Circuit Breaker e snapshots.
+- [x] **Concluído**: Testes de concorrência e Race Detector em componentes sensíveis do Go.
 - [ ] **Planejado**: Testes de integração isolados do Docker.
-- [ ] **Planejado**: Testes de concorrência.
-- [ ] **Planejado**: Testes de carga.
+- [ ] **Planejado**: Testes de carga com evidência de throughput, CPU, memória e Redis.
 - [ ] **Planejado**: Guia completo de desenvolvimento.
 - [ ] **Planejado**: Guia de contribuição.
 - [ ] **Planejado**: Exemplos de configuração adicionais.

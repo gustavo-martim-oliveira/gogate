@@ -112,6 +112,15 @@
     </div>
 
     @livewireScripts
+    @if (session('success') || session('status'))
+        <div data-gogate-toast="success" class="hidden">{{ session('success') ?? session('status') }}</div>
+    @endif
+    @if (session('error'))
+        <div data-gogate-toast="error" class="hidden">{{ session('error') }}</div>
+    @endif
+    @if ($errors->any())
+        <div data-gogate-toast="error" class="hidden">{{ $errors->first() }}</div>
+    @endif
     <script>
         window.addEventListener('DOMContentLoaded', () => {
             if (!window.Echo) {

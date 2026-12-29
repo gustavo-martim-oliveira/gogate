@@ -8,11 +8,13 @@ use App\Models\ApiKey;
 use App\Models\AuditLog;
 use App\Models\GatewayRequestLog;
 use App\Models\GatewayRoute;
+use App\Models\GatewayTargetMetric;
 use App\Models\Incident;
 use App\Models\IncidentEvent;
 use App\Models\RateLimitPolicy;
 use App\Models\Upstream;
 use App\Models\UpstreamTarget;
+use App\Services\GatewayRequestLogAnalytics;
 use App\Services\PostgresMonitor;
 use App\Services\RedisMonitor;
 use App\Services\ReverbMonitor;
@@ -31,6 +33,14 @@ class SystemOverview extends Component
 
     public string $period = '24h';
 
+    public string $upstreamFilter = '';
+
+    public string $routeFilter = '';
+
+    public string $targetFilter = '';
+
+    public string $statusFilter = '';
+
     public function mount(): void
     {
         $this->authorizeAdmin();
@@ -48,10 +58,20 @@ class SystemOverview extends Component
         $this->authorizeAdmin();
     }
 
+    public function clearFilters(): void
+    {
+        $this->authorizeAdmin();
+        $this->upstreamFilter = '';
+        $this->routeFilter = '';
+        $this->targetFilter = '';
+        $this->statusFilter = '';
+    }
+
     public function render(
         RedisMonitor $redisMonitor,
         PostgresMonitor $postgresMonitor,
         ReverbMonitor $reverbMonitor,
+        GatewayRequestLogAnalytics $requestLogAnalytics,
     ): View {
         $minutes = match ($this->period) {
             '15m' => 15,
@@ -61,6 +81,18 @@ class SystemOverview extends Component
         };
         $since = now()->subMinutes($minutes);
         $recentRequests = GatewayRequestLog::query()->where('created_at', '>=', $since);
+        if ($this->upstreamFilter !== '') {
+            $recentRequests->where('upstream_id', (int) $this->upstreamFilter);
+        }
+        if ($this->routeFilter !== '') {
+            $recentRequests->where('route_id', (int) $this->routeFilter);
+        }
+        if ($this->targetFilter !== '') {
+            $recentRequests->where('target_url', 'like', '%'.$this->targetFilter.'%');
+        }
+        if (ctype_digit($this->statusFilter)) {
+            $recentRequests->where('response_status', (int) $this->statusFilter);
+        }
         $totalRecent = (clone $recentRequests)->count();
         $errorsRecent = (clone $recentRequests)->where('response_status', '>=', 400)->count();
         $successRecent = $totalRecent - $errorsRecent;
@@ -108,6 +140,14 @@ class SystemOverview extends Component
         $redisMetrics = $redisMonitor->snapshot();
         $postgresMetrics = $postgresMonitor->snapshot();
         $reverbMetrics = $reverbMonitor->snapshot();
+        $analyticsFilters = [
+            'upstream' => $this->upstreamFilter,
+            'route' => $this->routeFilter,
+            'target' => $this->targetFilter,
+            'status' => $this->statusFilter,
+            'dateFrom' => $since->toIso8601String(),
+            'dateTo' => now()->toIso8601String(),
+        ];
 
         return view('livewire.dashboard.system-overview', [
             'stats' => [
@@ -125,6 +165,7 @@ class SystemOverview extends Component
                 'incidents_open' => Incident::query()->whereIn('status', ['OPEN', 'INVESTIGATING'])->count(),
                 'failovers' => Incident::query()->where('occurrence_type', 'failover_executed')->count(),
                 'failover_successes' => IncidentEvent::query()->where('event_type', 'failover_executed')->where('result', 'success')->count(),
+                'circuit_breakers_open' => Incident::query()->where('occurrence_type', 'circuit_breaker_open')->whereIn('status', ['OPEN', 'INVESTIGATING'])->count(),
                 'recent_requests' => $totalRecent,
                 'requests_per_minute' => $perMinute,
                 'recent_successes' => $successRecent,
@@ -137,6 +178,20 @@ class SystemOverview extends Component
             'httpCodes' => $httpCodes,
             'requestsByRoute' => $requestsByRoute,
             'requestsByUpstream' => $requestsByUpstream,
+            'trafficTimeSeries' => $requestLogAnalytics->timeSeries($analyticsFilters, match ($this->period) {
+                '15m' => 60,
+                '1h' => 300,
+                '7d' => 21600,
+                default => 3600,
+            }),
+            'targetDistribution' => $requestLogAnalytics->targets($analyticsFilters),
+            'targetMetrics' => GatewayTargetMetric::query()
+                ->where('bucket_at', '>=', $since)
+                ->orderByDesc('bucket_at')
+                ->limit(50)
+                ->get(),
+            'upstreamOptions' => Upstream::query()->orderBy('name')->get(['id', 'name']),
+            'routeOptions' => GatewayRoute::query()->orderBy('name')->get(['id', 'name']),
             'serviceHealth' => [
                 'gateway' => $gatewayHealth,
                 'admin' => ['status' => 'ONLINE', 'latency_ms' => null, 'error' => null],

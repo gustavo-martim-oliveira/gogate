@@ -104,8 +104,10 @@
                             <th class="py-2 pr-4">Caminho</th>
                             <th class="py-2 pr-4">Rota</th>
                             <th class="py-2 pr-4">Upstream</th>
+                            <th class="py-2 pr-4">Target</th>
                             <th class="py-2 pr-4">Status</th>
                             <th class="py-2 pr-4">Latência</th>
+                            <th class="py-2 pr-4">Tentativas</th>
                             <th class="py-2 pr-4">API Client</th>
                             <th class="py-2">Failover</th>
                         </tr>
@@ -120,8 +122,10 @@
                                 <td class="py-3 pr-4 text-slate-300">{{ $log->path }}</td>
                                 <td class="py-3 pr-4 text-slate-400">{{ $log->route?->name ?? '—' }}</td>
                                 <td class="py-3 pr-4 text-slate-400">{{ $log->upstream?->name ?? '—' }}</td>
+                                <td class="py-3 pr-4 font-mono text-slate-400">{{ $log->target_url ?? '—' }}</td>
                                 <td class="py-3 pr-4"><span class="{{ $log->response_status >= 400 ? 'text-rose-400' : 'text-emerald-400' }}">{{ $log->response_status }}</span></td>
                                 <td class="py-3 pr-4 text-slate-400">{{ $log->response_time_ms }} ms</td>
+                                <td class="py-3 pr-4 text-slate-400">{{ $log->attempts }}</td>
                                 <td class="py-3 pr-4 text-slate-400">{{ $log->client?->name ?? '—' }}</td>
                                 <td class="py-3">{{ $failover ? 'Sim' : 'Não' }}</td>
                             </tr>
@@ -147,10 +151,16 @@
                     <div><dt class="text-xs text-slate-500">IP de origem</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->ip_address ?? '—' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">Rota</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->route?->name ?? '—' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">Upstream</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->upstream?->name ?? '—' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Target</dt><dd class="mt-1 break-all font-mono text-sm text-white">{{ $selectedLog->target_url ?? '—' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">Código HTTP</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->response_status }}</dd></div>
                     <div><dt class="text-xs text-slate-500">Latência</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->response_time_ms }} ms</dd></div>
+                    <div><dt class="text-xs text-slate-500">Tentativas</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->attempts }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Failover</dt><dd class="mt-1 text-sm {{ $selectedLog->failover_executed ? 'text-amber-300' : 'text-slate-300' }}">{{ $selectedLog->failover_executed ? 'Sim' : 'Não' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">API Client</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->client?->name ?? '—' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">Resultado</dt><dd class="mt-1 text-sm {{ $selectedLog->response_status >= 400 ? 'text-rose-300' : 'text-emerald-300' }}">{{ $selectedLog->response_status >= 400 ? 'Erro' : 'Sucesso' }}</dd></div>
+                    @if ($selectedLog->error)
+                        <div class="sm:col-span-2"><dt class="text-xs text-slate-500">Erro</dt><dd class="mt-1 break-all text-sm text-rose-300">{{ $this->maskedValue($selectedLog->error) }}</dd></div>
+                    @endif
                 </dl>
                 @if ($selectedLog->failoverEvents->isNotEmpty())
                     <div class="mt-6">

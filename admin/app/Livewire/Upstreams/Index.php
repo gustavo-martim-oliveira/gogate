@@ -8,6 +8,7 @@ use App\Models\Upstream;
 use App\Models\UpstreamTarget;
 use App\Services\UpstreamUrlValidator;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -44,6 +45,24 @@ class Index extends Component
     public bool $targetHealthy = true;
 
     public bool $targetActive = true;
+
+    public ?int $editingTargetId = null;
+
+    public string $editingTargetUrl = '';
+
+    public int $editingTargetWeight = 1;
+
+    public int $editingTargetPriority = 100;
+
+    public bool $editingTargetActive = true;
+
+    public bool $editingTargetRateLimitEnabled = false;
+
+    public ?int $editingTargetRateLimitMaxRequests = null;
+
+    public ?int $editingTargetRateLimitWindowSeconds = null;
+
+    public ?array $targetConnectionResult = null;
 
     public ?int $confirmingDeleteId = null;
 
@@ -215,6 +234,123 @@ class Index extends Component
         $target->update(['is_active' => ! $target->is_active]);
         $this->audit('upstream_target.active_toggled', 'upstream_target', $target->id, [
             'is_active' => $target->is_active,
+        ]);
+        $this->feedbackMessage = $target->is_active
+            ? 'Target enabled.'
+            : 'Target disabled. In-flight requests will finish normally.';
+    }
+
+    public function editTarget(int $targetId): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $target = UpstreamTarget::query()->findOrFail($targetId);
+        $this->editingTargetId = $target->id;
+        $this->editingTargetUrl = $target->url;
+        $this->editingTargetWeight = $target->weight;
+        $this->editingTargetPriority = $target->priority;
+        $this->editingTargetActive = $target->is_active;
+        $this->editingTargetRateLimitEnabled = $target->rate_limit_enabled;
+        $this->editingTargetRateLimitMaxRequests = $target->rate_limit_max_requests;
+        $this->editingTargetRateLimitWindowSeconds = $target->rate_limit_window_seconds;
+        $this->targetConnectionResult = null;
+    }
+
+    public function cancelTargetEdit(): void
+    {
+        $this->editingTargetId = null;
+        $this->targetConnectionResult = null;
+        $this->resetMessages();
+    }
+
+    public function updateTarget(UpstreamUrlValidator $validator): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $validated = $this->validate([
+            'editingTargetUrl' => ['required', 'string', 'max:500'],
+            'editingTargetWeight' => ['required', 'integer', 'min:1', 'max:1000'],
+            'editingTargetPriority' => ['required', 'integer', 'min:1', 'max:65535'],
+            'editingTargetActive' => ['boolean'],
+            'editingTargetRateLimitEnabled' => ['boolean'],
+            'editingTargetRateLimitMaxRequests' => ['nullable', 'required_if:editingTargetRateLimitEnabled,true', 'integer', 'min:1', 'max:1000000'],
+            'editingTargetRateLimitWindowSeconds' => ['nullable', 'required_if:editingTargetRateLimitEnabled,true', 'integer', 'min:1', 'max:86400'],
+        ]);
+
+        if ($urlError = $validator->validate($validated['editingTargetUrl'], true)) {
+            $this->addError('editingTargetUrl', $urlError);
+
+            return;
+        }
+
+        $target = UpstreamTarget::query()->findOrFail($this->editingTargetId);
+        $target->update([
+            'url' => rtrim(trim($validated['editingTargetUrl']), '/'),
+            'weight' => $validated['editingTargetWeight'],
+            'priority' => $validated['editingTargetPriority'],
+            'is_active' => $validated['editingTargetActive'],
+            'rate_limit_enabled' => $validated['editingTargetRateLimitEnabled'],
+            'rate_limit_max_requests' => $validated['editingTargetRateLimitEnabled'] ? $validated['editingTargetRateLimitMaxRequests'] : null,
+            'rate_limit_window_seconds' => $validated['editingTargetRateLimitEnabled'] ? $validated['editingTargetRateLimitWindowSeconds'] : null,
+        ]);
+
+        $this->audit('upstream_target.updated', 'upstream_target', $target->id, [
+            'url' => $target->url,
+            'weight' => $target->weight,
+            'priority' => $target->priority,
+            'is_active' => $target->is_active,
+            'rate_limit_enabled' => $target->rate_limit_enabled,
+        ]);
+        $this->feedbackMessage = 'Target configuration updated.';
+        $this->editingTargetId = null;
+        $this->targetConnectionResult = null;
+    }
+
+    public function checkTargetConnection(int $targetId, UpstreamUrlValidator $validator): void
+    {
+        $this->authorizeAdmin();
+        $this->resetMessages();
+
+        $target = UpstreamTarget::query()->findOrFail($targetId);
+        if ($urlError = $validator->validate($target->url, true)) {
+            $this->targetConnectionResult = [
+                'status' => 'error',
+                'latency_ms' => 0,
+                'error' => $urlError,
+            ];
+            $this->errorMessage = 'Target connection check failed.';
+
+            return;
+        }
+
+        $started = hrtime(true);
+        try {
+            $response = Http::timeout(3)->get($target->url);
+            $latency = (int) round((hrtime(true) - $started) / 1_000_000);
+            $successful = $response->successful();
+            $this->targetConnectionResult = [
+                'status' => $successful ? 'connected' : 'error',
+                'latency_ms' => $latency,
+                'error' => $successful ? null : 'HTTP '.$response->status(),
+            ];
+            $this->feedbackMessage = $successful
+                ? "Target connection successful ({$latency} ms)."
+                : 'Target returned an HTTP error.';
+        } catch (\Throwable $exception) {
+            $latency = (int) round((hrtime(true) - $started) / 1_000_000);
+            $this->targetConnectionResult = [
+                'status' => 'error',
+                'latency_ms' => $latency,
+                'error' => $exception->getMessage(),
+            ];
+            $this->errorMessage = 'Target connection check failed.';
+        }
+
+        $this->audit('upstream_target.connection_checked', 'upstream_target', $target->id, [
+            'url' => $target->url,
+            'result' => $this->targetConnectionResult,
         ]);
     }
 

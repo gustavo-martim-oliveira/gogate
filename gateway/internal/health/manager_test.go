@@ -102,6 +102,43 @@ func TestRecoveringCircuitDoesNotAdmitHalfOpenRequests(t *testing.T) {
 	}
 }
 
+func TestTargetMetricsTrackSuccessFailureAndLatency(t *testing.T) {
+	manager := New(Options{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	manager.SyncTargets([]TargetRecord{{URL: "http://metric.local", State: StateHealthy}})
+	manager.RecordTargetRequestStart("http://metric.local")
+	manager.RecordTargetResult("http://metric.local", true, 25*time.Millisecond, false, false, false)
+	manager.RecordTargetRequestStart("http://metric.local")
+	manager.RecordTargetResult("http://metric.local", false, 75*time.Millisecond, true, true, true)
+
+	metrics := manager.TargetMetricsSnapshot()
+	if len(metrics) != 1 {
+		t.Fatalf("expected one target metric, got %d", len(metrics))
+	}
+	metric := metrics[0]
+	if metric.TotalRequests != 2 || metric.SuccessfulRequests != 1 || metric.ErrorRequests != 1 ||
+		metric.InProgress != 0 || metric.Timeouts != 1 || metric.ConnectionFailures != 1 ||
+		metric.FailoverAttempts != 1 {
+		t.Fatalf("unexpected target metrics: %+v", metric)
+	}
+}
+
+func TestSyncTargetsRemovesStaleTargetState(t *testing.T) {
+	manager := New(Options{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	manager.SyncTargets([]TargetRecord{
+		{URL: "http://one.local", State: StateHealthy},
+		{URL: "http://two.local", State: StateHealthy},
+	})
+	manager.RecordFailure("http://two.local", "", "unavailable")
+
+	manager.SyncTargets([]TargetRecord{
+		{URL: "http://one.local", State: StateHealthy},
+	})
+
+	if manager.state("http://two.local") != StateUnknown {
+		t.Fatal("stale target state remained after snapshot synchronization")
+	}
+}
+
 func (m *Manager) state(url string) UpstreamState {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

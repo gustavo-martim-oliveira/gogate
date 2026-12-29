@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'incident_id',
     'event_id',
+    'event_id',
     'event_type',
     'severity',
     'request_id',

@@ -1,6 +1,6 @@
 # GoGate Gateway — Data Plane
 
-Versão: **0.4.0**
+Versão: **0.5.0**
 
 O Gateway é o Data Plane do GoGate, implementado em Go com `net/http`, `httputil.ReverseProxy`, snapshots atomicos e Redis.
 
@@ -10,6 +10,7 @@ O Gateway é o Data Plane do GoGate, implementado em Go com `net/http`, `httputi
 - Resolver rotas por path e método.
 - Aplicar autenticação por API Key.
 - Aplicar rate limiting distribuído.
+- Aplicar Rate Limiting de rota e de target com Redis.
 - Selecionar targets por prioridade e peso.
 - Executar health checks, failover e Circuit Breaker.
 - Encaminhar a requisição ao Upstream.
@@ -74,6 +75,12 @@ Cada rota pode restringir métodos HTTP e habilitar `strip_prefix`.
 A implementação atual seleciona o target healthy de maior prioridade e aplica pesos dentro desse nível de prioridade. A seleção usa um contador Round Robin ponderado. Failover tenta targets alternativos para métodos idempotentes ou quando um método ou `Idempotency-Key` permite retry.
 
 O Gateway implementa Round Robin, Weighted Round Robin, Least Connections, Random, Weighted Random, IP Hash e Consistent Hash. Todos os targets elegíveis precisam estar ativos e saudáveis. A maior prioridade continua prevalecendo entre targets; dentro do nível de prioridade, o algoritmo seleciona o próximo target. IP Hash e Consistent Hash usam o IP de origem da conexão diretamente; proxies confiáveis não são inferidos automaticamente.
+
+## Observabilidade
+
+O endpoint `/metrics` expõe contadores globais e métricas live por Target, incluindo requisições totais, sucessos, erros, requisições em andamento, timeouts, falhas de conexão, failovers e latência média/P50/P95/P99 limitada em memória.
+
+Os resumos de requisição enviados ao Redis incluem Target utilizado, quantidade de tentativas, indicação de failover e erro sanitizado. O Admin persiste esses dados no PostgreSQL e agrega métricas históricas por hora.
 
 ## Health Checks e Circuit Breaker
 

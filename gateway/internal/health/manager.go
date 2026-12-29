@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -32,20 +33,28 @@ const (
 )
 
 type TargetRecord struct {
-	TargetID          string
-	UpstreamID        string
-	UpstreamName      string
-	RouteName         string
-	URL               string
-	State             UpstreamState
-	Circuit           CircuitState
-	ConsecutiveFails  int
-	RecoverySuccesses int
-	LastCheck         time.Time
-	LastLatency       time.Duration
-	LastError         string
-	LastRecovery      time.Time
-	OpenedAt          time.Time
+	TargetID           string
+	UpstreamID         string
+	UpstreamName       string
+	RouteName          string
+	URL                string
+	State              UpstreamState
+	Circuit            CircuitState
+	ConsecutiveFails   int
+	RecoverySuccesses  int
+	LastCheck          time.Time
+	LastLatency        time.Duration
+	LastError          string
+	LastRecovery       time.Time
+	OpenedAt           time.Time
+	TotalRequests      uint64
+	SuccessfulRequests uint64
+	ErrorRequests      uint64
+	InProgress         uint64
+	Timeouts           uint64
+	ConnectionFailures uint64
+	FailoverAttempts   uint64
+	LatencySamples     []int64
 }
 
 type Options struct {
@@ -140,10 +149,12 @@ func (m *Manager) SyncTargets(targets []TargetRecord) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	activeURLs := make(map[string]struct{}, len(targets))
 	for _, incoming := range targets {
 		if strings.TrimSpace(incoming.URL) == "" {
 			continue
 		}
+		activeURLs[incoming.URL] = struct{}{}
 		if existing, ok := m.targets[incoming.URL]; ok {
 			existing.TargetID = incoming.TargetID
 			existing.UpstreamID = incoming.UpstreamID
@@ -166,6 +177,76 @@ func (m *Manager) SyncTargets(targets []TargetRecord) {
 			ConsecutiveFails: 0,
 		}
 	}
+	for url := range m.targets {
+		if _, active := activeURLs[url]; !active {
+			delete(m.targets, url)
+			delete(m.halfOpenAttempts, url)
+		}
+	}
+}
+
+// RecordTargetRequestStart increments the live in-progress count for a target.
+func (m *Manager) RecordTargetRequestStart(url string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	record, ok := m.targets[url]
+	if !ok {
+		record = &TargetRecord{URL: url, State: StateUnknown, Circuit: CircuitClosed}
+		m.targets[url] = record
+	}
+	record.InProgress++
+	record.TotalRequests++
+}
+
+// RecordTargetResult updates live target metrics after an upstream attempt completes.
+func (m *Manager) RecordTargetResult(url string, successful bool, latency time.Duration, timeoutFailure bool, connectionFailure bool, failover bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	record, ok := m.targets[url]
+	if !ok {
+		record = &TargetRecord{URL: url, State: StateUnknown, Circuit: CircuitClosed}
+		m.targets[url] = record
+	}
+	if record.InProgress > 0 {
+		record.InProgress--
+	}
+	if successful {
+		record.SuccessfulRequests++
+	} else {
+		record.ErrorRequests++
+	}
+	if timeoutFailure {
+		record.Timeouts++
+	}
+	if connectionFailure {
+		record.ConnectionFailures++
+	}
+	if failover {
+		record.FailoverAttempts++
+	}
+	sample := latency.Milliseconds()
+	if len(record.LatencySamples) >= 1024 {
+		copy(record.LatencySamples, record.LatencySamples[1:])
+		record.LatencySamples[len(record.LatencySamples)-1] = sample
+	} else {
+		record.LatencySamples = append(record.LatencySamples, sample)
+	}
+}
+
+// TargetMetricsSnapshot returns a copy of live per-target metrics for Prometheus exposure.
+func (m *Manager) TargetMetricsSnapshot() []TargetRecord {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	records := make([]TargetRecord, 0, len(m.targets))
+	for _, record := range m.targets {
+		copyRecord := *record
+		copyRecord.LatencySamples = append([]int64(nil), record.LatencySamples...)
+		records = append(records, copyRecord)
+	}
+	sort.Slice(records, func(i, j int) bool {
+		return records[i].URL < records[j].URL
+	})
+	return records
 }
 
 func (m *Manager) Allowed(url string) bool {

@@ -200,6 +200,28 @@ func TestBuildSnapshotKeepsMultipleRoutesAndPrioritizedHealthyTargets(t *testing
 	}
 }
 
+func TestBuildSnapshotPropagatesTargetRateLimitPolicy(t *testing.T) {
+	remote := sampleRemoteConfig("target-rate-limit", "http://target-a:8080")
+	remote.Upstreams[0].Targets[0].RateLimitEnabled = true
+	remote.Upstreams[0].Targets[0].RateLimitMaxRequests = 30
+	remote.Upstreams[0].Targets[0].RateLimitWindowSeconds = 60
+
+	snapshot, err := BuildSnapshot(remote)
+	if err != nil {
+		t.Fatalf("build snapshot: %v", err)
+	}
+	if len(snapshot.Routes) != 1 {
+		t.Fatalf("expected one route, got %d", len(snapshot.Routes))
+	}
+	route := snapshot.Routes[0]
+	if len(route.TargetRateLimitEnabled) != 1 ||
+		!route.TargetRateLimitEnabled[0] ||
+		route.TargetRateLimitMaxRequests[0] != 30 ||
+		route.TargetRateLimitWindowSeconds[0] != 60 {
+		t.Fatalf("target rate limit policy not propagated: %+v", route)
+	}
+}
+
 func TestBuildSnapshotAppliesUpstreamAuthenticationPolicyAsMinimum(t *testing.T) {
 	remote := sampleRemoteConfig("auth-policies", "http://service:8080")
 	remote.Routes = []RemoteRoute{

@@ -1,4 +1,4 @@
-<div class="space-y-6">
+<div wire:poll.5s.keep-alive class="space-y-6">
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -11,6 +11,44 @@
                 Fase 3 — Control Plane
             </span>
         </div>
+    </div>
+
+    <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+        <h3 class="mb-4 text-sm font-semibold text-white">Histórico agregado por Target</h3>
+        @if ($targetMetrics->isEmpty())
+            <p class="text-sm text-slate-500">Nenhuma métrica agregada disponível no período.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="border-b border-slate-800 text-slate-400">
+                        <tr>
+                            <th class="py-2 pr-4">Intervalo</th>
+                            <th class="py-2 pr-4">Target</th>
+                            <th class="py-2 pr-4">Requisições</th>
+                            <th class="py-2 pr-4">Sucesso / Erros</th>
+                            <th class="py-2 pr-4">Latência média</th>
+                            <th class="py-2 pr-4">P95</th>
+                            <th class="py-2 pr-4">Timeouts</th>
+                            <th class="py-2">Failovers</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y border-slate-800/60">
+                        @foreach ($targetMetrics as $metric)
+                            <tr>
+                                <td class="py-2.5 pr-4 text-slate-500">{{ $metric->bucket_at?->format('Y-m-d H:i') }}</td>
+                                <td class="py-2.5 pr-4 font-mono text-slate-300">{{ $metric->target_url }}</td>
+                                <td class="py-2.5 pr-4 text-white">{{ $metric->requests_total }}</td>
+                                <td class="py-2.5 pr-4 text-slate-300">{{ $metric->successes }} / {{ $metric->errors }}</td>
+                                <td class="py-2.5 pr-4 text-slate-300">{{ $metric->average_latency_ms }} ms</td>
+                                <td class="py-2.5 pr-4 text-slate-300">{{ $metric->p95_latency_ms }} ms</td>
+                                <td class="py-2.5 pr-4 text-rose-300">{{ $metric->timeout_count }}</td>
+                                <td class="py-2.5 text-amber-300">{{ $metric->failover_attempt_count }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -41,11 +79,64 @@
         </select>
     </div>
 
+    <div class="grid gap-3 md:grid-cols-5">
+        <select wire:model.live="upstreamFilter" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+            <option value="">Todos os Upstreams</option>
+            @foreach ($upstreamOptions as $upstream)
+                <option value="{{ $upstream->id }}">{{ $upstream->name }}</option>
+            @endforeach
+        </select>
+        <select wire:model.live="routeFilter" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+            <option value="">Todas as Rotas</option>
+            @foreach ($routeOptions as $route)
+                <option value="{{ $route->id }}">{{ $route->name }}</option>
+            @endforeach
+        </select>
+        <input wire:model.live.debounce.300ms="targetFilter" placeholder="Target (URL)" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+        <input wire:model.live.debounce.300ms="statusFilter" type="number" min="100" max="599" placeholder="Status HTTP" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+        <button type="button" wire:click="clearFilters" class="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">Limpar filtros</button>
+    </div>
+
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">Requisições no período</p><p class="mt-2 text-2xl font-semibold text-white">{{ $stats['recent_requests'] }}</p><p class="mt-1 text-xs text-slate-500">{{ $stats['requests_per_minute'] }} por minuto</p></div>
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">Sucesso / Erros</p><p class="mt-2 text-2xl font-semibold text-emerald-300">{{ $stats['recent_successes'] }} <span class="text-sm text-slate-500">/ {{ $stats['recent_errors'] }}</span></p><p class="mt-1 text-xs text-rose-400">{{ $stats['error_rate'] }}% de erro</p></div>
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">Latência</p><p class="mt-2 text-2xl font-semibold text-white">{{ $stats['average_latency_recent_ms'] }} ms</p><p class="mt-1 text-xs text-slate-500">P95 {{ $stats['p95_latency_ms'] ?? '—' }} ms · P99 {{ $stats['p99_latency_ms'] ?? '—' }} ms</p></div>
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">API ativos</p><p class="mt-2 text-2xl font-semibold text-cyan-300">{{ $stats['clients'] }} clientes</p><p class="mt-1 text-xs text-slate-500">{{ $stats['api_keys'] }} API Keys</p></div>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <h3 class="mb-4 text-sm font-semibold text-white">Tráfego ao longo do tempo</h3>
+            @if (empty($trafficTimeSeries))
+                <p class="text-sm text-slate-500">Sem dados no período filtrado.</p>
+            @else
+                @php $trafficMaximum = max(1, collect($trafficTimeSeries)->max('total')); @endphp
+                @foreach ($trafficTimeSeries as $point)
+                    <div class="mb-2 flex items-center gap-3 text-xs">
+                        <span class="w-32 truncate text-slate-500">{{ $point['bucket'] }}</span>
+                        <div class="h-2 flex-1 rounded bg-slate-800">
+                            <div class="h-2 rounded bg-cyan-500" style="width: {{ min(100, $point['total'] / $trafficMaximum * 100) }}%"></div>
+                        </div>
+                        <span class="w-16 text-right text-slate-300">{{ $point['total'] }} / {{ $point['errors'] }} erros</span>
+                    </div>
+                @endforeach
+            @endif
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <h3 class="mb-4 text-sm font-semibold text-white">Distribuição por Target</h3>
+            @if (empty($targetDistribution))
+                <p class="text-sm text-slate-500">Nenhum registro por Target no período filtrado.</p>
+            @else
+                @php $targetMaximum = max(1, collect($targetDistribution)->max('total')); @endphp
+                @foreach ($targetDistribution as $target)
+                    <div class="mb-3 text-xs">
+                        <div class="mb-1 flex justify-between gap-3"><span class="truncate font-mono text-slate-400">{{ $target['target_url'] }}</span><span class="text-slate-300">{{ $target['total'] }} · {{ $target['errors'] }} erros</span></div>
+                        <div class="h-2 rounded bg-slate-800"><div class="h-2 rounded bg-emerald-500" style="width: {{ min(100, $target['total'] / $targetMaximum * 100) }}%"></div></div>
+                        <p class="mt-1 text-[11px] text-slate-500">Latência média {{ $target['average_latency_ms'] }} ms</p>
+                    </div>
+                @endforeach
+            @endif
+        </div>
     </div>
 
     <div class="grid gap-4 lg:grid-cols-2">
@@ -122,6 +213,10 @@
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
             <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Failovers bem-sucedidos</p>
             <p class="mt-2 text-2xl font-semibold text-emerald-300">{{ $stats['failover_successes'] }}</p>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Circuit Breakers abertos</p>
+            <p class="mt-2 text-2xl font-semibold text-rose-300">{{ $stats['circuit_breakers_open'] }}</p>
         </div>
     </div>
 

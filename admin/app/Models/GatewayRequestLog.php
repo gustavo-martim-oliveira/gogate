@@ -17,6 +17,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'response_status',
     'response_time_ms',
     'ip_address',
+    'target_id',
+    'target_url',
+    'attempts',
+    'failover_executed',
+    'error',
     'created_at',
 ])]
 class GatewayRequestLog extends Model
@@ -28,6 +33,8 @@ class GatewayRequestLog extends Model
         return [
             'response_status' => 'integer',
             'response_time_ms' => 'integer',
+            'attempts' => 'integer',
+            'failover_executed' => 'boolean',
             'created_at' => 'datetime',
         ];
     }

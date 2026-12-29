@@ -35,7 +35,10 @@ class GatewayRequestLogAnalytics
             })
             ->when(trim((string) ($filters['target'] ?? '')) !== '', function (Builder $q) use ($filters) {
                 $value = trim($filters['target']);
-                $q->whereHas('failoverEvents', fn (Builder $event) => $event->where('alternate_target_url', 'like', '%'.$value.'%'));
+                $q->where(function (Builder $targetQuery) use ($value) {
+                    $targetQuery->where('target_url', 'like', '%'.$value.'%')
+                        ->orWhereHas('failoverEvents', fn (Builder $event) => $event->where('alternate_target_url', 'like', '%'.$value.'%'));
+                });
             })
             ->when(($filters['apiClient'] ?? '') !== '', function (Builder $q) use ($filters) {
                 $value = trim($filters['apiClient']);
@@ -58,6 +61,7 @@ class GatewayRequestLogAnalytics
         $successes = (clone $base)->whereBetween('response_status', [200, 399])->count();
         $average = $total > 0 ? (float) (clone $base)->avg('response_time_ms') : 0.0;
         $failovers = (clone $base)->whereHas('failoverEvents', fn (Builder $event) => $event->where('event_type', 'failover_executed'))->count();
+        $latencies = (clone $base)->whereNotNull('response_time_ms')->orderBy('response_time_ms')->pluck('response_time_ms')->values();
 
         return [
             'total' => $total,
@@ -65,6 +69,9 @@ class GatewayRequestLogAnalytics
             'errors' => $errors,
             'error_rate' => $total > 0 ? round($errors / $total * 100, 2) : 0.0,
             'average_latency_ms' => $total > 0 ? (int) round($average) : 0,
+            'p50_latency_ms' => $latencies->isNotEmpty() ? (int) $latencies->get($this->percentileIndex($latencies->count(), 50)) : null,
+            'p95_latency_ms' => $latencies->isNotEmpty() ? (int) $latencies->get($this->percentileIndex($latencies->count(), 95)) : null,
+            'p99_latency_ms' => $latencies->isNotEmpty() ? (int) $latencies->get($this->percentileIndex($latencies->count(), 99)) : null,
             'failovers' => $failovers,
         ];
     }
@@ -166,5 +173,38 @@ class GatewayRequestLogAnalytics
             ->get()
             ->map(fn ($row) => ['name' => (string) $row->name, 'total' => (int) $row->total])
             ->all();
+    }
+
+    public function targets(array $filters = []): array
+    {
+        $rows = $this->query($filters)
+            ->whereNotNull('gateway_request_logs.target_url')
+            ->toBase()
+            ->selectRaw('gateway_request_logs.target_url')
+            ->selectRaw('count(*) as total')
+            ->selectRaw('sum(case when gateway_request_logs.response_status >= 400 then 1 else 0 end) as errors')
+            ->selectRaw('round(avg(gateway_request_logs.response_time_ms), 2) as average_latency_ms')
+            ->groupBy('gateway_request_logs.target_url')
+            ->orderByDesc('total')
+            ->limit(20)
+            ->get();
+
+        return $rows->map(fn ($row) => [
+            'target_url' => (string) $row->target_url,
+            'total' => (int) $row->total,
+            'errors' => (int) $row->errors,
+            'average_latency_ms' => (int) round((float) $row->average_latency_ms),
+        ])->all();
+    }
+
+    private function percentileIndex(int $count, int $percentile): int
+    {
+        if ($count === 0) {
+            return 0;
+        }
+
+        $index = (int) ceil(($percentile / 100) * $count) - 1;
+
+        return max(0, min($count - 1, $index));
     }
 }

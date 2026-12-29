@@ -1,6 +1,6 @@
 # GoGate Admin — Control Plane
 
-Versão: **0.4.0**
+Versão: **0.5.0**
 
 O Admin é o Control Plane do GoGate, implementado com Laravel 13, Livewire 4, PostgreSQL, Redis e Laravel Reverb.
 
@@ -8,7 +8,7 @@ O Admin é o Control Plane do GoGate, implementado com Laravel 13, Livewire 4, P
 
 - Gerenciar usuários administrativos.
 - Gerenciar API Clients e API Keys.
-- Gerenciar Upstreams e targets.
+- Gerenciar Upstreams e targets, incluindo estado administrativo, edição, conectividade manual e políticas individuais.
 - Gerenciar rotas, métodos, strip prefix e autenticação.
 - Gerenciar políticas de rate limiting.
 - Construir snapshots consumidos pelo Gateway Go.
@@ -97,15 +97,22 @@ Campos utilizados:
 - `path`
 - `route_id`
 - `upstream_id`
+- `target_id`
+- `target_url`
 - `api_client_id`
 - `response_status`
 - `response_time_ms`
+- `attempts`
+- `failover_executed`
+- `error`
 - `ip_address`
 - `created_at`
 
 Os filtros são aplicados no SQL antes da paginação. Failover é identificado por `incident_events.request_id`; a interface não inventa esse estado. Target alternativo e tentativas são exibidos quando existirem incidentes de failover correspondentes.
 
 Indicadores e gráficos são calculados por agregações SQL por período, método, código HTTP e Upstream. A página requer a permission `gateway_requests.view`, concedida aos perfis Administrator, Operator e Viewer pelo seeder padrão.
+
+O Dashboard também calcula distribuição real por Target e percentis P50/P95/P99 a partir dos registros persistidos. Métricas horárias agregadas por Target ficam em `gateway_target_metrics` e possuem retenção configurável por `GOGATE_TARGET_METRICS_RETENTION_DAYS` e `GOGATE_REQUEST_LOG_RETENTION_DAYS`.
 
 ## Comunicação com o Gateway
 
@@ -125,7 +132,7 @@ O Gateway mantém o último snapshot válido caso uma sincronização falhe.
 
 ## Filas e scheduler
 
-- `gogate:drain-request-logs`: persiste resumos de requisições vindos do Redis.
+- `gogate:drain-request-logs`: persiste resumos idempotentes vindos do Redis, agrega métricas por Target e remove dados antigos conforme a retenção configurada.
 - `gogate:drain-operational-events`: reserva e processa eventos operacionais, com dead-letter para payloads inválidos.
 - Queue worker processa jobs Redis.
 - Scheduler dispara os trabalhos periódicos.

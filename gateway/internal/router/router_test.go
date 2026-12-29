@@ -34,6 +34,33 @@ func TestRouterRoundRobinExcludesUnhealthyTargets(t *testing.T) {
 	}
 }
 
+func TestRouterWeightedRoundRobinRespectsWeights(t *testing.T) {
+	r := New()
+	err := r.UpdateRoutes([]Route{{
+		Name: "weighted-rr", Path: "/weighted-rr/*", Methods: []string{"GET"},
+		Algorithm:     "weighted_round_robin",
+		UpstreamURLs:  []string{"http://one", "http://two"},
+		TargetWeights: []int{3, 1},
+		TargetHealthy: []bool{true, true},
+		IsActive:      true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	counts := map[string]int{}
+	for i := 0; i < 400; i++ {
+		match, err := r.Match(http.MethodGet, "/weighted-rr/test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts[match.Route.UpstreamURL]++
+	}
+	if counts["http://one"] != 300 || counts["http://two"] != 100 {
+		t.Fatalf("unexpected weighted round robin distribution: %v", counts)
+	}
+}
+
 func TestRouterLeastConnections(t *testing.T) {
 	r := New()
 	err := r.UpdateRoutes([]Route{{
@@ -207,6 +234,42 @@ func TestRouterWeightedTargetSelection(t *testing.T) {
 		if got[i] != expected[i] {
 			t.Fatalf("selection %d: expected %q, got %q", i, expected[i], got[i])
 		}
+	}
+}
+
+func TestRouterConcurrentWeightedRoundRobinDistribution(t *testing.T) {
+	r := New()
+	if err := r.UpdateRoutes([]Route{{
+		Name: "concurrent-weighted", Path: "/concurrent/*", Methods: []string{"GET"},
+		Algorithm:     "weighted_round_robin",
+		UpstreamURLs:  []string{"http://one", "http://two"},
+		TargetWeights: []int{3, 1},
+		TargetHealthy: []bool{true, true},
+		IsActive:      true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	counts := map[string]int{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for i := 0; i < 400; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			match, err := r.Match(http.MethodGet, "/concurrent/test")
+			if err != nil {
+				t.Errorf("match failed: %v", err)
+				return
+			}
+			mu.Lock()
+			counts[match.Route.UpstreamURL]++
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if counts["http://one"] != 300 || counts["http://two"] != 100 {
+		t.Fatalf("unexpected concurrent weighted distribution: %v", counts)
 	}
 }
 

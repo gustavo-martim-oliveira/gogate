@@ -6,11 +6,13 @@ use App\Livewire\RequestLogs\Index as RequestLogsIndex;
 use App\Models\ApiClient;
 use App\Models\GatewayRequestLog;
 use App\Models\GatewayRoute;
+use App\Models\GatewayTargetMetric;
 use App\Models\Incident;
 use App\Models\IncidentEvent;
 use App\Models\Upstream;
 use App\Models\User;
 use App\Services\GatewayRequestLogAnalytics;
+use App\Services\GatewayTargetMetricsAggregator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -181,6 +183,56 @@ class GatewayRequestLogsTest extends TestCase
         $this->assertCount(2, $analytics->httpCodes());
         $this->assertCount(1, $analytics->upstreams());
         $this->assertNotEmpty($analytics->timeSeries([], 3600));
+    }
+
+    public function test_target_metrics_aggregator_persists_real_percentiles_and_errors(): void
+    {
+        $upstream = Upstream::query()->create([
+            'name' => 'Targets',
+            'algorithm' => 'round_robin',
+            'is_active' => true,
+        ]);
+        $route = GatewayRoute::query()->create([
+            'name' => 'target-metrics',
+            'path' => '/api/target-metrics',
+            'methods' => ['GET'],
+            'upstream_id' => $upstream->id,
+            'strip_prefix' => false,
+            'is_active' => true,
+        ]);
+
+        foreach ([100, 200, 500, 800] as $index => $latency) {
+            GatewayRequestLog::query()->create([
+                'request_id' => 'target-metric-'.$index,
+                'route_id' => $route->id,
+                'upstream_id' => $upstream->id,
+                'target_url' => 'http://target-a.test',
+                'attempts' => $index === 3 ? 2 : 1,
+                'failover_executed' => $index === 3,
+                'error' => $latency === 800 ? 'upstream transport timeout' : null,
+                'method' => 'GET',
+                'path' => '/api/target-metrics',
+                'response_status' => $latency === 800 ? 504 : 200,
+                'response_time_ms' => $latency,
+                'created_at' => now()->startOfHour()->addMinutes($index),
+            ]);
+        }
+
+        $from = now()->subHour();
+        $to = now()->addHour();
+        $aggregated = app(GatewayTargetMetricsAggregator::class)->aggregate($from, $to);
+
+        $this->assertGreaterThanOrEqual(1, $aggregated);
+        $metric = GatewayTargetMetric::query()->where('target_url', 'http://target-a.test')->first();
+        $this->assertNotNull($metric);
+        $this->assertSame(4, $metric->requests_total);
+        $this->assertSame(3, $metric->successes);
+        $this->assertSame(1, $metric->errors);
+        $this->assertSame(100, $metric->minimum_latency_ms);
+        $this->assertSame(800, $metric->maximum_latency_ms);
+        $this->assertGreaterThanOrEqual(500, $metric->p95_latency_ms);
+        $this->assertSame(1, $metric->timeout_count);
+        $this->assertSame(1, $metric->failover_attempt_count);
     }
 
     public function test_request_log_time_series_groups_hour_and_day(): void

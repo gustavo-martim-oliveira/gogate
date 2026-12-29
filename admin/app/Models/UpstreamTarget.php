@@ -20,6 +20,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'consecutive_failures',
     'last_recovery_at',
     'last_latency_ms',
+    'rate_limit_enabled',
+    'rate_limit_max_requests',
+    'rate_limit_window_seconds',
 ])]
 class UpstreamTarget extends Model
 {
@@ -35,6 +38,9 @@ class UpstreamTarget extends Model
             'last_checked_at' => 'datetime',
             'last_failed_at' => 'datetime',
             'last_recovery_at' => 'datetime',
+            'rate_limit_enabled' => 'boolean',
+            'rate_limit_max_requests' => 'integer',
+            'rate_limit_window_seconds' => 'integer',
         ];
     }
 

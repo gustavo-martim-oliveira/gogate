@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/gustavo/gogate/gateway/internal/config"
 	"github.com/gustavo/gogate/gateway/internal/controlplane"
+	"github.com/gustavo/gogate/gateway/internal/health"
 	"github.com/gustavo/gogate/gateway/internal/proxy"
 	"github.com/gustavo/gogate/gateway/internal/ratelimit"
 	"github.com/gustavo/gogate/gateway/internal/router"
@@ -140,7 +142,8 @@ func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-	_, _ = w.Write([]byte(
+	var body strings.Builder
+	body.WriteString(
 		"# HELP gogate_requests_total Total HTTP requests handled by the gateway.\n" +
 			"# TYPE gogate_requests_total counter\n" +
 			"gogate_requests_total " + strconv.FormatUint(s.requestsTotal.Load(), 10) + "\n" +
@@ -150,7 +153,59 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 			"# HELP gogate_gateway_up Whether the gateway process is up.\n" +
 			"# TYPE gogate_gateway_up gauge\n" +
 			"gogate_gateway_up 1\n",
-	))
+	)
+
+	targets := s.proxy.TargetMetricsSnapshot()
+	sort.Slice(targets, func(i, j int) bool { return targets[i].URL < targets[j].URL })
+	for _, target := range targets {
+		label := `target=` + strconv.Quote(target.URL)
+		latencies := append([]int64(nil), target.LatencySamples...)
+		sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+		average := int64(0)
+		for _, latency := range latencies {
+			average += latency
+		}
+		if len(latencies) > 0 {
+			average /= int64(len(latencies))
+		}
+		body.WriteString("# HELP gogate_target_requests_total Total requests received by target.\n")
+		body.WriteString("# TYPE gogate_target_requests_total counter\n")
+		body.WriteString("gogate_target_requests_total{" + label + "} " + strconv.FormatUint(target.TotalRequests, 10) + "\n")
+		body.WriteString("gogate_target_successful_requests_total{" + label + "} " + strconv.FormatUint(target.SuccessfulRequests, 10) + "\n")
+		body.WriteString("gogate_target_error_requests_total{" + label + "} " + strconv.FormatUint(target.ErrorRequests, 10) + "\n")
+		body.WriteString("gogate_target_in_progress{" + label + "} " + strconv.FormatUint(target.InProgress, 10) + "\n")
+		body.WriteString("gogate_target_timeouts_total{" + label + "} " + strconv.FormatUint(target.Timeouts, 10) + "\n")
+		body.WriteString("gogate_target_connection_failures_total{" + label + "} " + strconv.FormatUint(target.ConnectionFailures, 10) + "\n")
+		body.WriteString("gogate_target_failover_attempts_total{" + label + "} " + strconv.FormatUint(target.FailoverAttempts, 10) + "\n")
+		body.WriteString("gogate_target_latency_average_ms{" + label + "} " + strconv.FormatInt(average, 10) + "\n")
+		if len(latencies) > 0 {
+			body.WriteString("gogate_target_latency_minimum_ms{" + label + "} " + strconv.FormatInt(latencies[0], 10) + "\n")
+			body.WriteString("gogate_target_latency_maximum_ms{" + label + "} " + strconv.FormatInt(latencies[len(latencies)-1], 10) + "\n")
+		} else {
+			body.WriteString("gogate_target_latency_minimum_ms{" + label + "} 0\n")
+			body.WriteString("gogate_target_latency_maximum_ms{" + label + "} 0\n")
+		}
+		body.WriteString("gogate_target_latency_p50_ms{" + label + "} " + strconv.FormatInt(percentileLatency(latencies, 50), 10) + "\n")
+		body.WriteString("gogate_target_latency_p95_ms{" + label + "} " + strconv.FormatInt(percentileLatency(latencies, 95), 10) + "\n")
+		body.WriteString("gogate_target_latency_p99_ms{" + label + "} " + strconv.FormatInt(percentileLatency(latencies, 99), 10) + "\n")
+		body.WriteString("gogate_target_healthy{" + label + "} " + map[bool]string{true: "1", false: "0"}[target.State == health.StateHealthy] + "\n")
+		body.WriteString("gogate_target_circuit_open{" + label + "} " + map[bool]string{true: "1", false: "0"}[target.Circuit == health.CircuitOpen] + "\n")
+	}
+	_, _ = w.Write([]byte(body.String()))
+}
+
+func percentileLatency(values []int64, percentile int) int64 {
+	if len(values) == 0 {
+		return 0
+	}
+	index := (percentile*len(values)+99)/100 - 1
+	if index < 0 {
+		index = 0
+	}
+	if index >= len(values) {
+		index = len(values) - 1
+	}
+	return values[index]
 }
 
 func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
@@ -254,6 +309,53 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 						}
 					}
 				}
+
+				if s.rateLimiter != nil {
+					targetIndex := targetIndexByURL(match.Route, match.Route.UpstreamURL)
+					if targetIndex >= 0 && targetIndex < len(match.Route.TargetRateLimitEnabled) &&
+						match.Route.TargetRateLimitEnabled[targetIndex] &&
+						targetIndex < len(match.Route.TargetRateLimitMaxRequests) &&
+						targetIndex < len(match.Route.TargetRateLimitWindowSeconds) {
+						maxRequests := match.Route.TargetRateLimitMaxRequests[targetIndex]
+						windowSeconds := match.Route.TargetRateLimitWindowSeconds[targetIndex]
+						if maxRequests > 0 && windowSeconds > 0 {
+							targetID := ""
+							if targetIndex < len(match.Route.TargetIDs) {
+								targetID = match.Route.TargetIDs[targetIndex]
+							}
+							identity := r.RemoteAddr
+							if apiKeyHash != "" {
+								identity = apiKeyHash
+							}
+							limitKey := "gogate:ratelimit:target:" + targetID + ":" + sha256Hex(identity)
+							result, limitErr := s.rateLimiter.Allow(
+								r.Context(),
+								limitKey,
+								maxRequests,
+								time.Duration(windowSeconds)*time.Second,
+							)
+							if limitErr != nil {
+								s.logger.Warn("target rate limiter unavailable; allowing request",
+									"request_id", requestID,
+									"target_id", targetID,
+									"error", limitErr,
+								)
+							} else {
+								w.Header().Set("X-Target-RateLimit-Limit", strconv.Itoa(maxRequests))
+								w.Header().Set("X-Target-RateLimit-Remaining", strconv.FormatInt(result.Remaining, 10))
+								if !result.Allowed {
+									w.Header().Set("Retry-After", strconv.FormatInt(int64(result.RetryAfter.Seconds()), 10))
+									writeJSON(w, http.StatusTooManyRequests, map[string]string{
+										"error":      "target rate limit exceeded",
+										"code":       "target_rate_limit_exceeded",
+										"request_id": requestID,
+									})
+									return
+								}
+							}
+						}
+					}
+				}
 			}
 		}
 	}
@@ -265,6 +367,15 @@ type authenticationError struct {
 	statusCode int
 	code       string
 	message    string
+}
+
+func targetIndexByURL(route router.Route, targetURL string) int {
+	for i, url := range route.UpstreamURLs {
+		if url == targetURL {
+			return i
+		}
+	}
+	return -1
 }
 
 func authenticateAPIKey(r *http.Request, snapshot *controlplane.Snapshot, required bool) (*http.Request, string, *authenticationError) {
@@ -334,6 +445,8 @@ func (s *Server) requestIDMiddleware(next http.Handler) http.Handler {
 func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		diagnosticsContext, diagnostics := proxy.WithDiagnostics(r.Context())
+		r = r.WithContext(diagnosticsContext)
 		recorder := &statusRecorder{
 			ResponseWriter: w,
 			statusCode:     http.StatusOK,
@@ -368,16 +481,21 @@ func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 				apiClientID = identity.ID
 			}
 			payload := map[string]any{
-				"request_id":       requestID,
-				"route_id":         routeID,
-				"upstream_id":      upstreamID,
-				"api_client_id":    apiClientID,
-				"method":           r.Method,
-				"path":             r.URL.Path,
-				"response_status":  recorder.statusCode,
-				"response_time_ms": duration.Milliseconds(),
-				"ip_address":       r.RemoteAddr,
-				"created_at":       time.Now().UTC().Format(time.RFC3339),
+				"request_id":        requestID,
+				"route_id":          routeID,
+				"upstream_id":       upstreamID,
+				"api_client_id":     apiClientID,
+				"method":            r.Method,
+				"path":              r.URL.Path,
+				"response_status":   recorder.statusCode,
+				"response_time_ms":  duration.Milliseconds(),
+				"target_id":         diagnostics.TargetID,
+				"target_url":        diagnostics.TargetURL,
+				"attempts":          diagnostics.Attempts,
+				"failover_executed": diagnostics.FailoverExecuted,
+				"error":             diagnostics.Error,
+				"ip_address":        r.RemoteAddr,
+				"created_at":        time.Now().UTC().Format(time.RFC3339),
 			}
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

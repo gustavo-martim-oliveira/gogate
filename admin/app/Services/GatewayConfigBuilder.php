@@ -35,6 +35,9 @@ class GatewayConfigBuilder
                     'is_active' => $target->is_active,
                     'priority' => $target->priority,
                     'health_state' => $target->health_state,
+                    'rate_limit_enabled' => $target->rate_limit_enabled,
+                    'rate_limit_max_requests' => $target->rate_limit_max_requests,
+                    'rate_limit_window_seconds' => $target->rate_limit_window_seconds,
                 ])->values()->all(),
             ])
             ->values()

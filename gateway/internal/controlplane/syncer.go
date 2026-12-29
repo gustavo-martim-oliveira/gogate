@@ -55,13 +55,16 @@ type RemoteUpstream struct {
 
 // RemoteTarget represents a single backend instance inside an upstream.
 type RemoteTarget struct {
-	ID          int64  `json:"id"`
-	URL         string `json:"url"`
-	Weight      int    `json:"weight"`
-	IsHealthy   bool   `json:"is_healthy"`
-	IsActive    *bool  `json:"is_active"`
-	Priority    int    `json:"priority"`
-	HealthState string `json:"health_state"`
+	ID                     int64  `json:"id"`
+	URL                    string `json:"url"`
+	Weight                 int    `json:"weight"`
+	IsHealthy              bool   `json:"is_healthy"`
+	IsActive               *bool  `json:"is_active"`
+	Priority               int    `json:"priority"`
+	HealthState            string `json:"health_state"`
+	RateLimitEnabled       bool   `json:"rate_limit_enabled"`
+	RateLimitMaxRequests   int    `json:"rate_limit_max_requests"`
+	RateLimitWindowSeconds int    `json:"rate_limit_window_seconds"`
 }
 
 // RemoteRateLimitPolicy represents a rate limiting policy assigned to routes.
@@ -336,6 +339,9 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 		targetHealthy := make([]bool, 0, len(activeTargets))
 		targetStates := make([]string, 0, len(activeTargets))
 		targetPriorities := make([]int, 0, len(activeTargets))
+		targetRateLimitEnabled := make([]bool, 0, len(activeTargets))
+		targetRateLimitMaxRequests := make([]int, 0, len(activeTargets))
+		targetRateLimitWindowSeconds := make([]int, 0, len(activeTargets))
 		for _, target := range activeTargets {
 			healthyTargets = append(healthyTargets, target.URL)
 			targetWeights = append(targetWeights, target.Weight)
@@ -356,6 +362,9 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 				priority = 100
 			}
 			targetPriorities = append(targetPriorities, priority)
+			targetRateLimitEnabled = append(targetRateLimitEnabled, target.RateLimitEnabled)
+			targetRateLimitMaxRequests = append(targetRateLimitMaxRequests, target.RateLimitMaxRequests)
+			targetRateLimitWindowSeconds = append(targetRateLimitWindowSeconds, target.RateLimitWindowSeconds)
 		}
 		rateLimitPolicyID := ""
 		if rt.RateLimitPolicyID != nil {
@@ -363,25 +372,28 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 		}
 
 		routes = append(routes, router.Route{
-			ID:                strconv.FormatInt(rt.ID, 10),
-			Name:              rt.Name,
-			Path:              rt.Path,
-			Methods:           rt.Methods,
-			UpstreamID:        strconv.FormatInt(rt.UpstreamID, 10),
-			UpstreamName:      up.Name,
-			UpstreamURL:       primaryURL,
-			UpstreamURLs:      healthyTargets,
-			TargetWeights:     targetWeights,
-			TargetIDs:         targetIDs,
-			TargetNames:       targetNames,
-			TargetHealthy:     targetHealthy,
-			TargetStates:      targetStates,
-			TargetPriorities:  targetPriorities,
-			Algorithm:         up.Algorithm,
-			RequireAPIKey:     rt.RequireAPIKey || up.RequireAPIKey,
-			RateLimitPolicyID: rateLimitPolicyID,
-			StripPrefix:       rt.StripPrefix,
-			IsActive:          rt.IsActive,
+			ID:                           strconv.FormatInt(rt.ID, 10),
+			Name:                         rt.Name,
+			Path:                         rt.Path,
+			Methods:                      rt.Methods,
+			UpstreamID:                   strconv.FormatInt(rt.UpstreamID, 10),
+			UpstreamName:                 up.Name,
+			UpstreamURL:                  primaryURL,
+			UpstreamURLs:                 healthyTargets,
+			TargetWeights:                targetWeights,
+			TargetIDs:                    targetIDs,
+			TargetNames:                  targetNames,
+			TargetHealthy:                targetHealthy,
+			TargetStates:                 targetStates,
+			TargetPriorities:             targetPriorities,
+			TargetRateLimitEnabled:       targetRateLimitEnabled,
+			TargetRateLimitMaxRequests:   targetRateLimitMaxRequests,
+			TargetRateLimitWindowSeconds: targetRateLimitWindowSeconds,
+			Algorithm:                    up.Algorithm,
+			RequireAPIKey:                rt.RequireAPIKey || up.RequireAPIKey,
+			RateLimitPolicyID:            rateLimitPolicyID,
+			StripPrefix:                  rt.StripPrefix,
+			IsActive:                     rt.IsActive,
 		})
 	}
 

@@ -1,13 +1,23 @@
 <div class="space-y-6">
     @if ($feedbackMessage)
-        <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+        <div data-gogate-toast="success" class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
             {{ $feedbackMessage }}
         </div>
     @endif
 
     @if ($errorMessage)
-        <div class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        <div data-gogate-toast="error" class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
             {{ $errorMessage }}
+        </div>
+    @endif
+    @if ($targetConnectionResult)
+        <div class="rounded-lg border {{ $targetConnectionResult['status'] === 'connected' ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-rose-500/30 bg-rose-500/10' }} px-4 py-3 text-sm">
+            <span class="{{ $targetConnectionResult['status'] === 'connected' ? 'text-emerald-300' : 'text-rose-300' }}">
+                Status: {{ $targetConnectionResult['status'] }} · {{ $targetConnectionResult['latency_ms'] }} ms
+            </span>
+            @if ($targetConnectionResult['error'])
+                <span class="ml-2 text-xs text-slate-300">{{ $targetConnectionResult['error'] }}</span>
+            @endif
         </div>
     @endif
 
@@ -138,6 +148,72 @@
         </div>
     </div>
 
+    @if ($editingTargetId)
+        <div class="rounded-xl border border-cyan-500/30 bg-slate-900/70 p-6">
+            <h2 class="mb-4 text-sm font-semibold text-white">Edit Target</h2>
+            <form wire:submit="updateTarget" class="space-y-4">
+                <div class="grid gap-4 sm:grid-cols-4">
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-slate-300">Target URL</label>
+                        <input type="url" wire:model="editingTargetUrl"
+                               class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+                        @error('editingTargetUrl') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-300">Weight</label>
+                        <input type="number" min="1" max="1000" wire:model="editingTargetWeight"
+                               class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+                        @error('editingTargetWeight') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-300">Priority</label>
+                        <input type="number" min="1" max="65535" wire:model="editingTargetPriority"
+                               class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+                        @error('editingTargetPriority') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <label class="flex items-center gap-2 text-xs text-slate-300">
+                    <input type="checkbox" wire:model="editingTargetActive" class="rounded border-slate-700 bg-slate-950 text-cyan-500">
+                    <span>Target enabled</span>
+                </label>
+
+                <div class="rounded-lg border border-slate-800 p-4">
+                    <label class="flex items-center gap-2 text-xs text-slate-300">
+                        <input type="checkbox" wire:model.live="editingTargetRateLimitEnabled" class="rounded border-slate-700 bg-slate-950 text-cyan-500">
+                        <span>Individual Target Rate Limit</span>
+                    </label>
+                    @if ($editingTargetRateLimitEnabled)
+                        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label class="mb-1 block text-xs text-slate-400">Requests</label>
+                                <input type="number" min="1" max="1000000" wire:model="editingTargetRateLimitMaxRequests"
+                                       class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+                                @error('editingTargetRateLimitMaxRequests') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-xs text-slate-400">Window (seconds)</label>
+                                <input type="number" min="1" max="86400" wire:model="editingTargetRateLimitWindowSeconds"
+                                       class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+                                @error('editingTargetRateLimitWindowSeconds') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+                        <p class="mt-2 text-[11px] text-slate-500">Route and Target policies are cumulative: a request must pass both limits.</p>
+                    @endif
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <button type="submit" class="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400">
+                        Update Target
+                    </button>
+                    <button type="button" wire:click="cancelTargetEdit" class="rounded-lg border border-slate-700 px-4 py-2 text-xs text-slate-300 hover:bg-slate-800">
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </div>
+    @endif
+
     <!-- Upstreams List -->
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 class="mb-4 text-sm font-semibold text-white">Configured Upstreams</h2>
@@ -208,6 +284,12 @@
                                                 @if ($target->last_error)
                                                     <span title="{{ $target->last_error }}" class="max-w-40 truncate text-rose-300">{{ $target->last_error }}</span>
                                                 @endif
+                                                <button wire:click="checkTargetConnection({{ $target->id }})" class="text-cyan-300 hover:text-cyan-200">
+                                                    Check
+                                                </button>
+                                                <button wire:click="editTarget({{ $target->id }})" class="text-cyan-300 hover:text-cyan-200">
+                                                    Edit
+                                                </button>
                                                 <button wire:click="toggleTargetActive({{ $target->id }})" class="text-slate-400 hover:text-white">
                                                     {{ $target->is_active ? 'Disable' : 'Enable' }}
                                                 </button>

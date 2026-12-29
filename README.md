@@ -1,7 +1,7 @@
 # GoGate — Open Source API Gateway & Load Balancer
 
 **Status:** EM DESENVOLVIMENTO
-**Versão:** 0.4.0
+**Versão:** 0.5.0
 
 O GoGate é uma solução open source para gerenciamento, proteção, roteamento e distribuição de tráfego entre APIs. O Data Plane é implementado em Go para processamento de baixa latência, enquanto o Laravel 13 + Livewire 4 forma o Control Plane administrativo.
 
@@ -44,6 +44,8 @@ O Laravel gerencia usuários, API Clients, API Keys, Upstreams, targets, rotas, 
 - Rate limiting distribuído com Redis.
 - Proteção SSRF e controle de métodos.
 - Múltiplos targets, pesos e prioridades.
+- Gerenciamento individual de targets, incluindo ativação, edição e verificação manual de conexão.
+- Rate Limiting individual por target, cumulativo com a política da rota.
 - Seleção ponderada por Round Robin e failover.
 - Health Checks, Circuit Breaker e estados de recuperação.
 - Request ID e logs estruturados.
@@ -52,14 +54,17 @@ O Laravel gerencia usuários, API Clients, API Keys, Upstreams, targets, rotas, 
 - Usuários administrativos e ACL com Spatie Permissions.
 - Painéis somente leitura de Redis, PostgreSQL e Reverb.
 - Gateway Request Logs com filtros, indicadores, agregações e detalhes reais.
+- Métricas individuais por Target com totais, latência P50/P95/P99, timeouts, falhas de conexão e failovers.
+- Histórico agregado por Target persistido no PostgreSQL.
+- Dashboard com filtros combinados por período, Upstream, rota, Target e status HTTP.
 - Round Robin, Weighted Round Robin, Least Connections, Random, Weighted Random, IP Hash e Consistent Hash.
 
 ## Em desenvolvimento
 
-- Consolidação da ingestão de logs e observabilidade histórica.
-- Ampliação da cobertura de integração e concorrência.
+- Testes de integração isolados do Docker.
+- Testes de carga com evidência real de throughput, CPU, memória e Redis.
 - Estratégias adicionais de load balancing.
-- Métricas mais detalhadas por target e consumidor.
+- Métricas detalhadas por API consumer.
 
 Consulte [ROADMAP.md](./ROADMAP.md) para o estado detalhado das fases.
 

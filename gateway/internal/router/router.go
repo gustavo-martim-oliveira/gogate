@@ -26,25 +26,28 @@ var (
 
 // Route defines a gateway routing rule from an incoming path/method to an upstream target.
 type Route struct {
-	ID                string   `json:"id"`
-	Name              string   `json:"name"`
-	Path              string   `json:"path"`
-	Methods           []string `json:"methods"`
-	UpstreamID        string   `json:"upstream_id"`
-	UpstreamName      string   `json:"upstream_name,omitempty"`
-	UpstreamURL       string   `json:"upstream_url"`
-	UpstreamURLs      []string `json:"upstream_urls,omitempty"`
-	TargetWeights     []int    `json:"target_weights,omitempty"`
-	TargetIDs         []string `json:"target_ids,omitempty"`
-	TargetNames       []string `json:"target_names,omitempty"`
-	TargetHealthy     []bool   `json:"target_healthy,omitempty"`
-	TargetStates      []string `json:"target_states,omitempty"`
-	TargetPriorities  []int    `json:"target_priorities,omitempty"`
-	Algorithm         string   `json:"algorithm,omitempty"`
-	RequireAPIKey     bool     `json:"require_api_key,omitempty"`
-	RateLimitPolicyID string   `json:"rate_limit_policy_id,omitempty"`
-	StripPrefix       bool     `json:"strip_prefix"`
-	IsActive          bool     `json:"is_active"`
+	ID                           string   `json:"id"`
+	Name                         string   `json:"name"`
+	Path                         string   `json:"path"`
+	Methods                      []string `json:"methods"`
+	UpstreamID                   string   `json:"upstream_id"`
+	UpstreamName                 string   `json:"upstream_name,omitempty"`
+	UpstreamURL                  string   `json:"upstream_url"`
+	UpstreamURLs                 []string `json:"upstream_urls,omitempty"`
+	TargetWeights                []int    `json:"target_weights,omitempty"`
+	TargetIDs                    []string `json:"target_ids,omitempty"`
+	TargetNames                  []string `json:"target_names,omitempty"`
+	TargetHealthy                []bool   `json:"target_healthy,omitempty"`
+	TargetStates                 []string `json:"target_states,omitempty"`
+	TargetPriorities             []int    `json:"target_priorities,omitempty"`
+	TargetRateLimitEnabled       []bool   `json:"target_rate_limit_enabled,omitempty"`
+	TargetRateLimitMaxRequests   []int    `json:"target_rate_limit_max_requests,omitempty"`
+	TargetRateLimitWindowSeconds []int    `json:"target_rate_limit_window_seconds,omitempty"`
+	Algorithm                    string   `json:"algorithm,omitempty"`
+	RequireAPIKey                bool     `json:"require_api_key,omitempty"`
+	RateLimitPolicyID            string   `json:"rate_limit_policy_id,omitempty"`
+	StripPrefix                  bool     `json:"strip_prefix"`
+	IsActive                     bool     `json:"is_active"`
 }
 
 // MatchResult contains the matched route and the rewritten downstream path.
@@ -382,6 +385,19 @@ func (cr *compiledRoute) selectTargetURL(clientIP string) (string, func()) {
 	case "round_robin":
 		position := int(cr.next.Add(1)-1) % len(eligible)
 		return eligible[position].url, nil
+	case "weighted_round_robin":
+		totalWeight := 0
+		for _, target := range eligible {
+			totalWeight += target.weight
+		}
+		position := int(cr.next.Add(1)-1) % totalWeight
+		for _, target := range eligible {
+			if position < target.weight {
+				return target.url, nil
+			}
+			position -= target.weight
+		}
+		return eligible[0].url, nil
 	case "least_connections":
 		selected := eligible[0]
 		selectedConnections := cr.connectionCount(selected.url)
