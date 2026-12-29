@@ -1,5 +1,7 @@
 # GoGate Roadmap
 
+Versão atual: **0.4.0**
+
 **GoGate — Open Source API Gateway & Load Balancer**
 
 Uma solução open source para gerenciamento, proteção, roteamento e distribuição de tráfego entre APIs, utilizando Golang no Data Plane e Laravel no Control Plane.
@@ -42,19 +44,21 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Peso por target.
 - [x] **Concluído**: Prioridade por target.
 - [x] **Concluído**: Seleção ponderada com Round Robin.
+- [x] **Concluído**: Weighted Round Robin.
+- [x] **Concluído**: Least Connections com contadores concorrentes.
+- [x] **Concluído**: Random e Weighted Random.
+- [x] **Concluído**: IP Hash por endereço normalizado.
+- [x] **Concluído**: Consistent Hash com anel virtual.
 - [x] **Concluído**: Health Checks periódicos por target.
 - [x] **Concluído**: Circuit Breaker com estados CLOSED, OPEN, HALF_OPEN.
 - [x] **Concluído**: Failover entre targets healthy.
 - [x] **Concluído**: Estados HEALTHY, UNHEALTHY e RECOVERING.
 - [x] **Concluído**: Recuperação gradual com sucessos consecutivos.
 - [x] **Concluído**: Bloqueio de retry em métodos não idempotentes, salvo configuração ou `Idempotency-Key`.
-- [ ] **Planejado**: Least Connections.
-- [ ] **Planejado**: IP Hash.
-- [ ] **Planejado**: Configuração separada de Round Robin e Weighted Round Robin no algoritmo efetivo do Gateway.
+- [ ] **Planejado**: Resolver afinidade confiável quando o Gateway ficar atrás de proxies configuráveis.
 - [ ] **Planejado**: Estratégias explícitas de failback.
 - [ ] **Planejado**: Métricas individuais por target e histórico de disponibilidade.
 
-O algoritmo atual utiliza pesos e prioridade no mesmo mecanismo de seleção ponderada por Round Robin. Ele não deve ser anunciado como Least Connections, IP Hash ou Weighted Round Robin configurável até haver implementação e testes próprios.
 
 ## Fase 4 — Observabilidade
 
@@ -63,6 +67,7 @@ O algoritmo atual utiliza pesos e prioridade no mesmo mecanismo de seleção pon
 - [x] **Concluído**: `X-Request-ID` e logs estruturados JSON no Gateway.
 - [x] **Concluído**: Histórico de requisições via Redis e scheduler Laravel.
 - [x] **Concluído**: Incidentes e eventos operacionais.
+- [x] **Concluído**: Interface Gateway Request Logs com filtros, indicadores e agregações reais.
 - [x] **Concluído**: Broadcasting de operações e incidentes.
 - [x] **Concluído**: Eventos Redis para health, circuit breaker e failover.
 - [ ] **Em andamento**: Cobrir e consolidar a ingestão completa de logs e métricas no Laravel.

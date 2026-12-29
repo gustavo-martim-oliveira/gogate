@@ -8,5 +8,5 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 });
 
 Broadcast::channel('gogate.incidents', function (User $user): bool {
-    return $user->is_admin;
+    return $user->is_admin || $user->hasAnyRole(['Super Admin', 'Administrator', 'Operator']);
 });

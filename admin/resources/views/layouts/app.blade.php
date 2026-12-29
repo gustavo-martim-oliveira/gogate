@@ -24,20 +24,26 @@
                     </div>
                 </a>
                 <span class="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400 ring-1 ring-emerald-500/25">
-                    v0.3
+                    v{{ config('gogate.version') }}
                 </span>
             </div>
 
             @php
                 $navItems = [
-                    ['route' => 'dashboard', 'label' => 'Overview'],
-                    ['route' => 'routes.index', 'label' => 'Routes'],
-                    ['route' => 'upstreams.index', 'label' => 'Upstreams & Targets'],
-                    ['route' => 'clients.index', 'label' => 'API Clients'],
-                    ['route' => 'api-keys.index', 'label' => 'API Keys'],
-                    ['route' => 'rate-limits.index', 'label' => 'Rate Limits'],
-                    ['route' => 'audit-logs.index', 'label' => 'Audit Logs'],
-                    ['route' => 'incidents.index', 'label' => 'Incidentes e Alertas'],
+                    ['route' => 'dashboard', 'label' => 'Overview', 'permission' => 'dashboard.view', 'section' => 'Visão Geral'],
+                    ['route' => 'routes.index', 'label' => 'Routes', 'permission' => 'routes.view', 'section' => 'Gateway'],
+                    ['route' => 'upstreams.index', 'label' => 'Upstreams & Targets', 'permission' => 'upstreams.view', 'section' => 'Gateway'],
+                    ['route' => 'clients.index', 'label' => 'API Clients', 'permission' => 'api_clients.manage', 'section' => 'Gateway'],
+                    ['route' => 'api-keys.index', 'label' => 'API Keys', 'permission' => 'api_keys.manage', 'section' => 'Gateway'],
+                    ['route' => 'rate-limits.index', 'label' => 'Rate Limits', 'permission' => 'rate_limits.manage', 'section' => 'Gateway'],
+                    ['route' => 'gateway-request-logs.index', 'label' => 'Gateway Request Logs', 'permission' => 'gateway_requests.view', 'section' => 'Observabilidade'],
+                    ['route' => 'incidents.index', 'label' => 'Incidentes e Alertas', 'permission' => 'incidents.view', 'section' => 'Observabilidade'],
+                    ['route' => 'audit-logs.index', 'label' => 'Logs de Auditoria', 'permission' => 'audit_logs.view', 'section' => 'Observabilidade'],
+                    ['route' => 'infra.redis', 'label' => 'Redis', 'permission' => 'redis.view', 'section' => 'Infraestrutura'],
+                    ['route' => 'infra.database', 'label' => 'Database', 'permission' => 'database.view', 'section' => 'Infraestrutura'],
+                    ['route' => 'infra.reverb', 'label' => 'Reverb', 'permission' => 'reverb.view', 'section' => 'Infraestrutura'],
+                    ['route' => 'users.index', 'label' => 'Usuários', 'permission' => 'users.view', 'section' => 'Administração'],
+                    ['route' => 'roles.index', 'label' => 'Roles & Permissions', 'permission' => 'roles.view', 'section' => 'Administração'],
                 ];
             @endphp
 
@@ -46,6 +52,11 @@
                     Control Plane
                 </p>
                 @foreach ($navItems as $item)
+                    @continue(! auth()->user()?->can($item['permission']))
+                    @if (! isset($currentNavSection) || $currentNavSection !== $item['section'])
+                        @php $currentNavSection = $item['section']; @endphp
+                        <p class="mt-3 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $item['section'] }}</p>
+                    @endif
                     @php $active = request()->routeIs($item['route']); @endphp
                     <a href="{{ route($item['route']) }}"
                        class="flex items-center justify-between rounded-lg px-3 py-2 font-medium transition {{ $active ? 'bg-cyan-500/10 text-cyan-300 ring-1 ring-cyan-500/20' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200' }}">

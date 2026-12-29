@@ -21,6 +21,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::define('access-admin', fn (User $user): bool => (bool) $user->is_admin);
+        Gate::before(function (User $user, string $ability): ?bool {
+            if ($user->is_admin || $user->hasRole('Super Admin')) {
+                return true;
+            }
+
+            return null;
+        });
+
+        Gate::define('access-admin', fn (User $user): bool => (bool) $user->is_admin
+            || $user->hasRole(['Super Admin', 'Administrator', 'Operator', 'Viewer']));
     }
 }

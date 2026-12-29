@@ -1,5 +1,7 @@
 # GoGate Admin — Control Plane
 
+Versão: **0.4.0**
+
 O Admin é o Control Plane do GoGate, implementado com Laravel 13, Livewire 4, PostgreSQL, Redis e Laravel Reverb.
 
 ## Responsabilidade
@@ -25,6 +27,7 @@ O Admin não participa do encaminhamento crítico das requisições HTTP. A vali
 - Rate limiting.
 - Logs de auditoria.
 - Incidentes operacionais.
+- Gateway Request Logs com filtros, indicadores e agregações.
 
 ## Configuração
 
@@ -72,6 +75,27 @@ php artisan migrate --force --no-interaction
 ```
 
 O entrypoint espera o PostgreSQL antes da migration. Falhas impedem o PHP-FPM/nginx de iniciar. A opção pode ser desativada por `GOGATE_AUTO_MIGRATE=false`, mas migrations e deploy passam a ser responsabilidade do processo externo.
+
+## Gateway Request Logs
+
+A área **Observabilidade → Gateway Request Logs** consulta diretamente a tabela `gateway_request_logs`.
+
+Campos utilizados:
+
+- `request_id`
+- `method`
+- `path`
+- `route_id`
+- `upstream_id`
+- `api_client_id`
+- `response_status`
+- `response_time_ms`
+- `ip_address`
+- `created_at`
+
+Os filtros são aplicados no SQL antes da paginação. Failover é identificado por `incident_events.request_id`; a interface não inventa esse estado. Target alternativo e tentativas são exibidos quando existirem incidentes de failover correspondentes.
+
+Indicadores e gráficos são calculados por agregações SQL por período, método, código HTTP e Upstream. A página requer a permission `gateway_requests.view`, concedida aos perfis Administrator, Operator e Viewer pelo seeder padrão.
 
 ## Comunicação com o Gateway
 

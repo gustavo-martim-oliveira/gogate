@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -168,7 +169,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, s.maxBodyBytes)
 	}
 
-	match, err := s.router.Match(r.Method, r.URL.Path)
+	clientIP := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		clientIP = host
+	}
+	match, err := s.router.MatchWithIP(r.Method, r.URL.Path, clientIP)
 	if err != nil {
 		var methodErr *router.MethodNotAllowedError
 		if errors.As(err, &methodErr) {
@@ -190,13 +195,20 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	defer match.Release()
 
 	var snapshot *controlplane.Snapshot
 	if s.controlPlane != nil {
 		snapshot = s.controlPlane.CurrentSnapshot()
 	}
 
-	r, apiKeyHash, authErr := authenticateAPIKey(r, snapshot, match.Route.RequireAPIKey)
+	originalRequest := r
+	authenticatedRequest, apiKeyHash, authErr := authenticateAPIKey(r, snapshot, match.Route.RequireAPIKey)
+	r = authenticatedRequest
+	if originalRequest != nil && authenticatedRequest != nil {
+		*originalRequest = *authenticatedRequest
+		r = originalRequest
+	}
 	if authErr != nil {
 		writeJSON(w, authErr.statusCode, map[string]string{
 			"error":      authErr.message,
@@ -347,14 +359,19 @@ func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 		if s.rateLimiter != nil {
 			routeID := ""
 			upstreamID := ""
+			apiClientID := int64(0)
 			if match, err := s.router.Match(r.Method, r.URL.Path); err == nil {
 				routeID = match.Route.ID
 				upstreamID = match.Route.UpstreamID
+			}
+			if identity, ok := APIClientFromContext(r.Context()); ok {
+				apiClientID = identity.ID
 			}
 			payload := map[string]any{
 				"request_id":       requestID,
 				"route_id":         routeID,
 				"upstream_id":      upstreamID,
+				"api_client_id":    apiClientID,
 				"method":           r.Method,
 				"path":             r.URL.Path,
 				"response_status":  recorder.statusCode,

@@ -37,6 +37,7 @@ return [
 
     'gateway' => [
         'internal_token' => env('GATEWAY_INTERNAL_TOKEN'),
+        'public_url' => env('GATEWAY_PUBLIC_URL', 'http://gateway:8080'),
         'sync_interval_seconds' => (int) env('GATEWAY_SYNC_INTERVAL_SECONDS', 30),
         'log_retention_days' => (int) env('GATEWAY_LOG_RETENTION_DAYS', 30),
     ],

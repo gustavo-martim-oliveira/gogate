@@ -1,12 +1,17 @@
 package router
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
+	"net"
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/gustavo/gogate/gateway/internal/health"
@@ -35,6 +40,7 @@ type Route struct {
 	TargetHealthy     []bool   `json:"target_healthy,omitempty"`
 	TargetStates      []string `json:"target_states,omitempty"`
 	TargetPriorities  []int    `json:"target_priorities,omitempty"`
+	Algorithm         string   `json:"algorithm,omitempty"`
 	RequireAPIKey     bool     `json:"require_api_key,omitempty"`
 	RateLimitPolicyID string   `json:"rate_limit_policy_id,omitempty"`
 	StripPrefix       bool     `json:"strip_prefix"`
@@ -45,6 +51,14 @@ type Route struct {
 type MatchResult struct {
 	Route       Route
 	ForwardPath string
+	release     func()
+}
+
+// Release releases an acquired in-flight connection slot, if the route uses Least Connections.
+func (m MatchResult) Release() {
+	if m.release != nil {
+		m.release()
+	}
 }
 
 // MethodNotAllowedError carries allowed methods for HTTP 405 responses.
@@ -61,16 +75,23 @@ func (e *MethodNotAllowedError) Unwrap() error {
 }
 
 type compiledRoute struct {
-	route      Route
-	prefix     string
-	isWildcard bool
-	segments   []string
-	literals   int
-	parameters int
-	methods    map[string]struct{}
-	allowAll   bool
-	targets    []target
-	next       *atomic.Uint64
+	route       Route
+	prefix      string
+	isWildcard  bool
+	segments    []string
+	literals    int
+	parameters  int
+	methods     map[string]struct{}
+	allowAll    bool
+	targets     []target
+	next        *atomic.Uint64
+	connections *sync.Map
+	ring        []ringEntry
+}
+
+type ringEntry struct {
+	hash uint64
+	url  string
 }
 
 type target struct {
@@ -140,6 +161,11 @@ func (r *Router) UpdateRoutes(routes []Route) error {
 
 // Match finds the highest-priority active route matching method and requestPath.
 func (r *Router) Match(method, requestPath string) (MatchResult, error) {
+	return r.MatchWithIP(method, requestPath, "")
+}
+
+// MatchWithIP finds a route and supports IP affinity load balancing strategies.
+func (r *Router) MatchWithIP(method, requestPath, clientIP string) (MatchResult, error) {
 	snapshot := r.table.Load()
 	if snapshot == nil || len(snapshot.routes) == 0 {
 		return MatchResult{}, ErrRouteNotFound
@@ -157,12 +183,14 @@ func (r *Router) Match(method, requestPath string) (MatchResult, error) {
 		pathMatched = append(pathMatched, cr)
 		if cr.matchesMethod(upperMethod) {
 			route := cr.route
-			if selectedURL := cr.selectTargetURL(); selectedURL != "" {
+			selectedURL, release := cr.selectTargetURL(clientIP)
+			if selectedURL != "" {
 				route.UpstreamURL = selectedURL
 			}
 			return MatchResult{
 				Route:       route,
 				ForwardPath: cr.rewritePath(cleanPath),
+				release:     release,
 			}, nil
 		}
 	}
@@ -305,23 +333,28 @@ func compileRoute(rt Route) (compiledRoute, error) {
 		return targets[i].priority < targets[j].priority
 	})
 
-	return compiledRoute{
-		route:      rt,
-		prefix:     pattern,
-		isWildcard: isWildcard,
-		segments:   segments,
-		literals:   literals,
-		parameters: parameters,
-		methods:    methodSet,
-		allowAll:   allowAll,
-		targets:    targets,
-		next:       &atomic.Uint64{},
-	}, nil
+	cr := compiledRoute{
+		route:       rt,
+		prefix:      pattern,
+		isWildcard:  isWildcard,
+		segments:    segments,
+		literals:    literals,
+		parameters:  parameters,
+		methods:     methodSet,
+		allowAll:    allowAll,
+		targets:     targets,
+		next:        &atomic.Uint64{},
+		connections: &sync.Map{},
+	}
+	if strings.EqualFold(rt.Algorithm, "consistent_hash") {
+		cr.ring = buildConsistentRing(cr.targets)
+	}
+	return cr, nil
 }
 
-func (cr *compiledRoute) selectTargetURL() string {
+func (cr *compiledRoute) selectTargetURL(clientIP string) (string, func()) {
 	if len(cr.targets) == 0 {
-		return ""
+		return "", nil
 	}
 
 	priority := 0
@@ -331,36 +364,162 @@ func (cr *compiledRoute) selectTargetURL() string {
 		}
 	}
 	if priority == 0 {
-		return ""
+		return "", nil
+	}
+
+	eligible := make([]target, 0, len(cr.targets))
+	for _, target := range cr.targets {
+		if target.healthy && target.priority == priority {
+			eligible = append(eligible, target)
+		}
+	}
+	if len(eligible) == 0 {
+		return "", nil
+	}
+
+	algorithm := strings.ToLower(strings.TrimSpace(cr.route.Algorithm))
+	switch algorithm {
+	case "round_robin":
+		position := int(cr.next.Add(1)-1) % len(eligible)
+		return eligible[position].url, nil
+	case "least_connections":
+		selected := eligible[0]
+		selectedConnections := cr.connectionCount(selected.url)
+		for _, target := range eligible[1:] {
+			count := cr.connectionCount(target.url)
+			if count < selectedConnections {
+				selected = target
+				selectedConnections = count
+			}
+		}
+		counter := cr.connectionCounter(selected.url)
+		counter.Add(1)
+		return selected.url, func() {
+			counter.Add(-1)
+		}
+	case "random":
+		index, err := rand.Int(rand.Reader, big.NewInt(int64(len(eligible))))
+		if err == nil {
+			return eligible[index.Int64()].url, nil
+		}
+		return eligible[0].url, nil
+	case "weighted_random":
+		totalWeight := 0
+		for _, target := range eligible {
+			totalWeight += target.weight
+		}
+		if totalWeight <= 0 {
+			return eligible[0].url, nil
+		}
+		position, err := rand.Int(rand.Reader, big.NewInt(int64(totalWeight)))
+		if err != nil {
+			return eligible[0].url, nil
+		}
+		value := position.Int64()
+		for _, target := range eligible {
+			value -= int64(target.weight)
+			if value < 0 {
+				return target.url, nil
+			}
+		}
+		return eligible[0].url, nil
+	case "ip_hash":
+		if normalized := normalizeClientIP(clientIP); normalized != "" {
+			sum := sha256.Sum256([]byte(normalized))
+			index := int(sum[0]) % len(eligible)
+			return eligible[index].url, nil
+		}
+		return eligible[0].url, nil
+	case "consistent_hash":
+		if normalized := normalizeClientIP(clientIP); normalized != "" && len(cr.ring) > 0 {
+			sum := sha256.Sum256([]byte(normalized))
+			value := uint64(sum[0])<<56 | uint64(sum[1])<<48 | uint64(sum[2])<<40 | uint64(sum[3])<<32 |
+				uint64(sum[4])<<24 | uint64(sum[5])<<16 | uint64(sum[6])<<8 | uint64(sum[7])
+			i := sort.Search(len(cr.ring), func(i int) bool {
+				return cr.ring[i].hash >= value
+			})
+			if i == len(cr.ring) {
+				i = 0
+			}
+			for attempts := 0; attempts < len(cr.ring); attempts++ {
+				targetURL := cr.ring[(i+attempts)%len(cr.ring)].url
+				for _, target := range eligible {
+					if target.url == targetURL {
+						return targetURL, nil
+					}
+				}
+			}
+		}
+		return eligible[0].url, nil
 	}
 
 	totalWeight := 0
-	for _, target := range cr.targets {
-		if target.healthy && target.priority == priority {
-			totalWeight += target.weight
-		}
+	for _, target := range eligible {
+		totalWeight += target.weight
 	}
 	if totalWeight <= 0 {
-		return cr.targets[0].url
+		return eligible[0].url, nil
 	}
 
 	position := 0
 	if cr.next != nil {
 		position = int(cr.next.Add(1)-1) % totalWeight
 	}
-	for _, target := range cr.targets {
-		if !target.healthy || target.priority != priority {
-			continue
-		}
+	for _, target := range eligible {
 		if position < target.weight {
-			return target.url
+			return target.url, nil
 		}
 		position -= target.weight
 	}
-	return cr.targets[0].url
+	return eligible[0].url, nil
 }
 
-func (cr compiledRoute) matchesPath(requestPath string) bool {
+func (cr *compiledRoute) connectionCounter(url string) *atomic.Int64 {
+	if cr.connections == nil {
+		cr.connections = &sync.Map{}
+	}
+	value, _ := cr.connections.LoadOrStore(url, &atomic.Int64{})
+	return value.(*atomic.Int64)
+}
+
+func (cr *compiledRoute) connectionCount(url string) int64 {
+	return cr.connectionCounter(url).Load()
+}
+
+func normalizeClientIP(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(raw); err == nil {
+		raw = host
+	}
+	if parsed := net.ParseIP(strings.Trim(raw, "[]")); parsed != nil {
+		return parsed.String()
+	}
+	return ""
+}
+
+func buildConsistentRing(targets []target) []ringEntry {
+	ring := make([]ringEntry, 0)
+	for _, target := range targets {
+		if !target.healthy {
+			continue
+		}
+		for replica := 0; replica < 128; replica++ {
+			sum := sha256.Sum256([]byte(fmt.Sprintf("%s#%d", target.url, replica)))
+			hash := uint64(sum[0])<<56 | uint64(sum[1])<<48 | uint64(sum[2])<<40 | uint64(sum[3])<<32 |
+				uint64(sum[4])<<24 | uint64(sum[5])<<16 | uint64(sum[6])<<8 | uint64(sum[7])
+			ring = append(ring, ringEntry{hash: hash, url: target.url})
+		}
+	}
+	sort.Slice(ring, func(i, j int) bool {
+		return ring[i].hash < ring[j].hash
+	})
+	return ring
+}
+
+func (cr *compiledRoute) matchesPath(requestPath string) bool {
 	requestSegments := splitPath(requestPath)
 	if cr.isWildcard {
 		if len(requestSegments) < len(cr.segments) {
@@ -386,7 +545,7 @@ func (cr compiledRoute) matchesPath(requestPath string) bool {
 	return true
 }
 
-func (cr compiledRoute) matchesMethod(method string) bool {
+func (cr *compiledRoute) matchesMethod(method string) bool {
 	if cr.allowAll {
 		return true
 	}
@@ -394,7 +553,7 @@ func (cr compiledRoute) matchesMethod(method string) bool {
 	return ok
 }
 
-func (cr compiledRoute) rewritePath(requestPath string) string {
+func (cr *compiledRoute) rewritePath(requestPath string) string {
 	if !cr.route.StripPrefix {
 		return requestPath
 	}

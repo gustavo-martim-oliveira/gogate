@@ -13,6 +13,64 @@
         </div>
     </div>
 
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        @foreach ($serviceHealth as $name => $service)
+            @php
+                $status = $service['status'] ?? 'UNKNOWN';
+                $color = $status === 'ONLINE' ? 'text-emerald-400' : ($status === 'DEGRADED' ? 'text-amber-400' : ($status === 'OFFLINE' ? 'text-rose-400' : 'text-slate-400'));
+            @endphp
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+                <p class="text-xs uppercase tracking-wider text-slate-500">{{ ucfirst($name) }}</p>
+                <p class="mt-2 text-lg font-semibold {{ $color }}">{{ $status }}</p>
+                <p class="mt-1 text-xs text-slate-500">
+                    @if (isset($service['latency_ms'])) {{ $service['latency_ms'] }} ms · @endif
+                    Última verificação agora
+                </p>
+                @if (! empty($service['error']))<p class="mt-1 truncate text-xs text-rose-400" title="{{ $service['error'] }}">{{ $service['error'] }}</p>@endif
+            </div>
+        @endforeach
+    </div>
+
+    <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Indicadores operacionais</h3>
+        <select wire:model.live="period" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+            <option value="15m">Últimos 15 minutos</option>
+            <option value="1h">Última hora</option>
+            <option value="24h">Últimas 24 horas</option>
+            <option value="7d">Últimos 7 dias</option>
+        </select>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">Requisições no período</p><p class="mt-2 text-2xl font-semibold text-white">{{ $stats['recent_requests'] }}</p><p class="mt-1 text-xs text-slate-500">{{ $stats['requests_per_minute'] }} por minuto</p></div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">Sucesso / Erros</p><p class="mt-2 text-2xl font-semibold text-emerald-300">{{ $stats['recent_successes'] }} <span class="text-sm text-slate-500">/ {{ $stats['recent_errors'] }}</span></p><p class="mt-1 text-xs text-rose-400">{{ $stats['error_rate'] }}% de erro</p></div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">Latência</p><p class="mt-2 text-2xl font-semibold text-white">{{ $stats['average_latency_recent_ms'] }} ms</p><p class="mt-1 text-xs text-slate-500">P95 {{ $stats['p95_latency_ms'] ?? '—' }} ms · P99 {{ $stats['p99_latency_ms'] ?? '—' }} ms</p></div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">API ativos</p><p class="mt-2 text-2xl font-semibold text-cyan-300">{{ $stats['clients'] }} clientes</p><p class="mt-1 text-xs text-slate-500">{{ $stats['api_keys'] }} API Keys</p></div>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <h3 class="mb-4 text-sm font-semibold text-white">Distribuição de códigos HTTP</h3>
+            @if (empty($httpCodes))
+                <p class="text-sm text-slate-500">Sem histórico suficiente para este período.</p>
+            @else
+                @foreach ($httpCodes as $code => $total)
+                    <div class="mb-2 flex items-center gap-3 text-xs"><span class="w-12 text-slate-400">{{ $code }}</span><div class="h-2 flex-1 rounded bg-slate-800"><div class="h-2 rounded bg-cyan-500" style="width: {{ $stats['recent_requests'] ? min(100, $total / $stats['recent_requests'] * 100) : 0 }}%"></div></div><span class="w-10 text-right text-slate-300">{{ $total }}</span></div>
+                @endforeach
+            @endif
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <h3 class="mb-4 text-sm font-semibold text-white">Requisições por rota</h3>
+            @if ($requestsByRoute->isEmpty())
+                <p class="text-sm text-slate-500">Sem histórico suficiente para este período.</p>
+            @else
+                @foreach ($requestsByRoute as $item)
+                    <div class="mb-2 flex justify-between border-b border-slate-800 py-2 text-xs"><span class="text-slate-400">Route #{{ $item->route_id }}</span><span class="text-white">{{ $item->total }}</span></div>
+                @endforeach
+            @endif
+        </div>
+    </div>
+
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
             <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Active Routes</p>

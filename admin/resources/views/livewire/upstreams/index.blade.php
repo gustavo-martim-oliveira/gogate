@@ -35,6 +35,12 @@
                                 <option value="{{ $algo->value }}">{{ $algo->label() }}</option>
                             @endforeach
                         </select>
+                        @php
+                            $selectedAlgorithm = \App\Enums\LoadBalancerAlgorithm::tryFrom($algorithm);
+                        @endphp
+                        @if ($selectedAlgorithm)
+                            <p class="mt-1 text-[11px] text-slate-500">{{ $selectedAlgorithm->description() }}</p>
+                        @endif
                         @error('algorithm') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
                     </div>
                 </div>

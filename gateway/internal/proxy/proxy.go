@@ -208,6 +208,12 @@ func (h *Handler) Forward(w http.ResponseWriter, r *http.Request, match router.M
 func (h *Handler) availableCandidates(route router.Route) []string {
 	candidates := make([]string, 0, len(route.UpstreamURLs)+1)
 	seen := make(map[string]struct{})
+	if route.UpstreamURL != "" {
+		if h.health == nil || h.health.Allowed(route.UpstreamURL) {
+			candidates = append(candidates, route.UpstreamURL)
+			seen[route.UpstreamURL] = struct{}{}
+		}
+	}
 	for _, candidate := range route.UpstreamURLs {
 		if candidate == "" {
 			continue

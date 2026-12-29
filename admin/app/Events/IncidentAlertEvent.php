@@ -9,6 +9,7 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 
 class IncidentAlertEvent implements ShouldBroadcast, ShouldDispatchAfterCommit
 {
@@ -28,6 +29,9 @@ class IncidentAlertEvent implements ShouldBroadcast, ShouldDispatchAfterCommit
 
     public function broadcastWith(): array
     {
+        Cache::increment('gogate:reverb:published_events');
+        Cache::forever('gogate:reverb:last_event_at', now()->toIso8601String());
+
         return [
             'id' => $this->incident->id,
             'type' => $this->eventType,

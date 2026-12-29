@@ -377,6 +377,7 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 			TargetHealthy:     targetHealthy,
 			TargetStates:      targetStates,
 			TargetPriorities:  targetPriorities,
+			Algorithm:         up.Algorithm,
 			RequireAPIKey:     rt.RequireAPIKey || up.RequireAPIKey,
 			RateLimitPolicyID: rateLimitPolicyID,
 			StripPrefix:       rt.StripPrefix,

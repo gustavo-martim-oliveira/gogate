@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'request_id',
@@ -44,5 +45,10 @@ class GatewayRequestLog extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(ApiClient::class, 'api_client_id');
+    }
+
+    public function failoverEvents(): HasMany
+    {
+        return $this->hasMany(IncidentEvent::class, 'request_id', 'request_id');
     }
 }

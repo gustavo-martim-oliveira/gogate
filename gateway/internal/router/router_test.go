@@ -9,6 +9,173 @@ import (
 	"testing"
 )
 
+func TestRouterRoundRobinExcludesUnhealthyTargets(t *testing.T) {
+	r := New()
+	err := r.UpdateRoutes([]Route{{
+		Name: "rr", Path: "/rr/*", Methods: []string{"GET"}, Algorithm: "round_robin",
+		UpstreamURLs:  []string{"http://one", "http://two", "http://three"},
+		TargetWeights: []int{5, 3, 2},
+		TargetHealthy: []bool{true, false, true},
+		IsActive:      true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for i := 0; i < 4; i++ {
+		match, err := r.Match(http.MethodGet, "/rr/test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, match.Route.UpstreamURL)
+	}
+	if got[0] != "http://one" || got[1] != "http://three" || got[2] != "http://one" || got[3] != "http://three" {
+		t.Fatalf("unexpected round robin sequence: %v", got)
+	}
+}
+
+func TestRouterLeastConnections(t *testing.T) {
+	r := New()
+	err := r.UpdateRoutes([]Route{{
+		Name: "least", Path: "/least/*", Methods: []string{"GET"}, Algorithm: "least_connections",
+		UpstreamURLs:  []string{"http://one", "http://two"},
+		TargetHealthy: []bool{true, true},
+		IsActive:      true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := r.Match(http.MethodGet, "/least/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Route.UpstreamURL != "http://one" {
+		t.Fatalf("expected one, got %s", first.Route.UpstreamURL)
+	}
+
+	second, err := r.Match(http.MethodGet, "/least/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Route.UpstreamURL != "http://two" {
+		t.Fatalf("expected two, got %s", second.Route.UpstreamURL)
+	}
+
+	first.Release()
+	third, err := r.Match(http.MethodGet, "/least/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.Route.UpstreamURL != "http://one" {
+		t.Fatalf("expected one after release, got %s", third.Route.UpstreamURL)
+	}
+	second.Release()
+	third.Release()
+}
+
+func TestRouterIPAndConsistentHashAffinity(t *testing.T) {
+	r := New()
+	err := r.UpdateRoutes([]Route{
+		{Name: "ip", Path: "/ip/*", Methods: []string{"GET"}, Algorithm: "ip_hash", UpstreamURLs: []string{"http://one", "http://two"}, TargetHealthy: []bool{true, true}, IsActive: true},
+		{Name: "consistent", Path: "/consistent/*", Methods: []string{"GET"}, Algorithm: "consistent_hash", UpstreamURLs: []string{"http://one", "http://two"}, TargetHealthy: []bool{true, true}, IsActive: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ipMatch1, err := r.MatchWithIP(http.MethodGet, "/ip/test", "192.0.2.10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipMatch2, err := r.MatchWithIP(http.MethodGet, "/ip/test", "192.0.2.10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipMatch1.Route.UpstreamURL != ipMatch2.Route.UpstreamURL {
+		t.Fatalf("IP affinity changed: %s != %s", ipMatch1.Route.UpstreamURL, ipMatch2.Route.UpstreamURL)
+	}
+
+	consistent1, err := r.MatchWithIP(http.MethodGet, "/consistent/test", "192.0.2.10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	consistent2, err := r.MatchWithIP(http.MethodGet, "/consistent/test", "192.0.2.10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if consistent1.Route.UpstreamURL != consistent2.Route.UpstreamURL {
+		t.Fatalf("consistent hash changed: %s != %s", consistent1.Route.UpstreamURL, consistent2.Route.UpstreamURL)
+	}
+}
+
+func TestRouterRandomAndWeightedRandomOnlySelectHealthyTargets(t *testing.T) {
+	randomRouter := New()
+	if err := randomRouter.UpdateRoutes([]Route{{
+		Name: "random", Path: "/random/*", Methods: []string{"GET"}, Algorithm: "random",
+		UpstreamURLs:  []string{"http://healthy", "http://unhealthy"},
+		TargetHealthy: []bool{true, false},
+		IsActive:      true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50; i++ {
+		match, err := randomRouter.Match(http.MethodGet, "/random/test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if match.Route.UpstreamURL != "http://healthy" {
+			t.Fatalf("random selected unhealthy target: %s", match.Route.UpstreamURL)
+		}
+	}
+
+	weightedRouter := New()
+	if err := weightedRouter.UpdateRoutes([]Route{{
+		Name: "weighted-random", Path: "/weighted-random/*", Methods: []string{"GET"}, Algorithm: "weighted_random",
+		UpstreamURLs:  []string{"http://one", "http://two"},
+		TargetWeights: []int{5, 1},
+		TargetHealthy: []bool{true, true},
+		IsActive:      true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	oneCount := 0
+	for i := 0; i < 2000; i++ {
+		match, err := weightedRouter.Match(http.MethodGet, "/weighted-random/test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if match.Route.UpstreamURL != "http://one" && match.Route.UpstreamURL != "http://two" {
+			t.Fatalf("weighted random selected invalid target: %s", match.Route.UpstreamURL)
+		}
+		if match.Route.UpstreamURL == "http://one" {
+			oneCount++
+		}
+	}
+	if oneCount < 1550 || oneCount > 1750 {
+		t.Fatalf("weighted random 5:1 proportion out of range: one=%d", oneCount)
+	}
+}
+
+func TestRouterIPHashInvalidIPFallsBackSafely(t *testing.T) {
+	r := New()
+	if err := r.UpdateRoutes([]Route{{
+		Name: "ip", Path: "/ip-invalid/*", Methods: []string{"GET"}, Algorithm: "ip_hash",
+		UpstreamURLs:  []string{"http://one", "http://two"},
+		TargetHealthy: []bool{true, true},
+		IsActive:      true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	match, err := r.MatchWithIP(http.MethodGet, "/ip-invalid/test", "not-an-ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if match.Route.UpstreamURL == "" {
+		t.Fatal("invalid IP should fall back to an eligible target")
+	}
+}
+
 func TestRouterWeightedTargetSelection(t *testing.T) {
 	r := New()
 	err := r.UpdateRoutes([]Route{{

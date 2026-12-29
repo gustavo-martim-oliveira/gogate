@@ -1,5 +1,7 @@
 # GoGate Gateway — Data Plane
 
+Versão: **0.4.0**
+
 O Gateway é o Data Plane do GoGate, implementado em Go com `net/http`, `httputil.ReverseProxy`, snapshots atomicos e Redis.
 
 ## Responsabilidade
@@ -71,7 +73,7 @@ Cada rota pode restringir métodos HTTP e habilitar `strip_prefix`.
 
 A implementação atual seleciona o target healthy de maior prioridade e aplica pesos dentro desse nível de prioridade. A seleção usa um contador Round Robin ponderado. Failover tenta targets alternativos para métodos idempotentes ou quando um método ou `Idempotency-Key` permite retry.
 
-Least Connections, IP Hash, pesos dinâmicos fora do mecanismo atual e failback explícito não estão implementados.
+O Gateway implementa Round Robin, Weighted Round Robin, Least Connections, Random, Weighted Random, IP Hash e Consistent Hash. Todos os targets elegíveis precisam estar ativos e saudáveis. A maior prioridade continua prevalecendo entre targets; dentro do nível de prioridade, o algoritmo seleciona o próximo target. IP Hash e Consistent Hash usam o IP de origem da conexão diretamente; proxies confiáveis não são inferidos automaticamente.
 
 ## Health Checks e Circuit Breaker
 

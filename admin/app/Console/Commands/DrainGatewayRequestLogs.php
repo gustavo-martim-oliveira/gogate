@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Events\GatewayOperationEvent;
 use App\Models\GatewayRequestLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Redis;
@@ -32,6 +33,7 @@ class DrainGatewayRequestLogs extends Command
 
                 $routeId = $this->existingIntegerId('gateway_routes', $payload['route_id'] ?? null);
                 $upstreamId = $this->existingIntegerId('upstreams', $payload['upstream_id'] ?? null);
+                $apiClientId = $this->existingIntegerId('api_clients', $payload['api_client_id'] ?? null);
                 $remoteAddress = (string) ($payload['ip_address'] ?? '');
                 $ipAddress = str_contains($remoteAddress, ':')
                     ? preg_replace('/:\d+$/', '', $remoteAddress)
@@ -41,7 +43,7 @@ class DrainGatewayRequestLogs extends Command
                     'request_id' => substr((string) ($payload['request_id'] ?? ''), 0, 64),
                     'route_id' => $routeId,
                     'upstream_id' => $upstreamId,
-                    'api_client_id' => null,
+                    'api_client_id' => $apiClientId,
                     'method' => substr((string) ($payload['method'] ?? 'UNKNOWN'), 0, 10),
                     'path' => substr((string) ($payload['path'] ?? '/'), 0, 500),
                     'response_status' => (int) ($payload['response_status'] ?? 0),
@@ -56,6 +58,15 @@ class DrainGatewayRequestLogs extends Command
         }
 
         $this->info("Drained {$drained} gateway request summaries.");
+
+        if ($drained > 0) {
+            event(new GatewayOperationEvent(
+                'gateway_request_logs.refreshed',
+                'gateway_request_log',
+                null,
+                ['drained' => $drained],
+            ));
+        }
 
         return self::SUCCESS;
     }

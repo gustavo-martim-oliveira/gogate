@@ -36,7 +36,7 @@ class Login extends Component
             ]);
         }
 
-        if (! Auth::attempt(['email' => $this->email, 'password' => $this->password, 'is_admin' => true], $this->remember)) {
+        if (! Auth::attempt(['email' => $this->email, 'password' => $this->password], $this->remember)) {
             RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
@@ -45,6 +45,14 @@ class Login extends Component
         }
 
         RateLimiter::clear($throttleKey);
+        $user = Auth::user();
+        if (! $user || (! $user->is_admin && ! $user->hasAnyRole(['Super Admin', 'Administrator', 'Operator', 'Viewer']))) {
+            Auth::logout();
+            throw ValidationException::withMessages([
+                'email' => 'Administrator access is required.',
+            ]);
+        }
+        $user->forceFill(['last_login_at' => now()])->save();
         session()->regenerate();
 
         $this->redirectIntended(default: route('dashboard'), navigate: false);
