@@ -11,14 +11,40 @@ mkdir -p storage/framework/cache/data \
 
 chown -R www-data:www-data storage bootstrap/cache
 
+database_config="/var/www/html/storage/app/gogate/database.json"
+if [ -f "$database_config" ]; then
+    eval "$(php -r '
+        $path = "/var/www/html/storage/app/gogate/database.json";
+        $data = json_decode((string) file_get_contents($path), true);
+        if (! is_array($data)) {
+            exit(0);
+        }
+        foreach ([
+            "host" => "DB_HOST",
+            "port" => "DB_PORT",
+            "database" => "DB_DATABASE",
+            "username" => "DB_USERNAME",
+            "password" => "DB_PASSWORD",
+        ] as $key => $variable) {
+            echo "export ".$variable."=".escapeshellarg((string) ($data[$key] ?? ""))."\n";
+        }
+    ')"
+fi
+
 php artisan package:discover --ansi --no-interaction >/dev/null 2>&1 || true
 
 auto_migrate="${GOGATE_AUTO_MIGRATE:-true}"
+installation_marker="/var/www/html/storage/app/gogate/installed.lock"
 case "$(printf '%s' "$auto_migrate" | tr '[:upper:]' '[:lower:]')" in
     0|false|no|off)
         echo "Automatic migrations disabled by GOGATE_AUTO_MIGRATE."
         ;;
     *)
+        if [ ! -f "$installation_marker" ]; then
+            echo "GoGate is not installed yet; automatic migrations are deferred until the web installer completes."
+            php-fpm -D
+            exec nginx -g "daemon off;"
+        fi
         echo "Waiting for PostgreSQL before running migrations..."
         database_ready=false
         attempt=1

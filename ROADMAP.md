@@ -20,6 +20,7 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Laravel Reverb para broadcasting.
 - [x] **Concluído**: Docker Compose para os serviços da plataforma.
 - [x] **Concluído**: Serviço HTTP mock em Go para testes locais.
+- [x] **Concluído**: Instalador web inicial com estado persistente e bloqueio pós-instalação.
 - [ ] **Em andamento**: Inicialização Docker automática e documentação operacional da stack.
 
 ## Fase 2 — Segurança e controle de tráfego

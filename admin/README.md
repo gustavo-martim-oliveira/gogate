@@ -60,6 +60,16 @@ REVERB_PORT=8081
 REVERB_SCALING_ENABLED=true
 ```
 
+## Instalador web
+
+Na primeira inicialização, abra `http://localhost:8000`. O Admin redireciona para `/install` enquanto não houver marcador persistente nem registro PostgreSQL concluído.
+
+O assistente configura PostgreSQL, cria o primeiro Super Admin, valida Redis/Reverb/Gateway, executa migrations, cria roles/permissões e permite instalação limpa ou dados demonstrativos inativos.
+
+O estado é retomável: o sistema persiste etapas concluídas em `storage/app/gogate/installation.json`, a configuração protegida do banco em `storage/app/gogate/database.json` e o bloqueio final em `storage/app/gogate/installed.lock`. A tabela `installations` registra o estado permanente no banco.
+
+Após a conclusão, `/install` é bloqueado e o usuário é enviado ao login.
+
 ## Migrations
 
 Execute manualmente em desenvolvimento local:

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Auth;
 
+use App\Services\InstallationManager;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -15,6 +16,13 @@ use Livewire\Component;
 #[Title('Sign In — GoGate Control Plane')]
 class Login extends Component
 {
+    public function mount(InstallationManager $installation): void
+    {
+        if (! $installation->isInstalled()) {
+            $this->redirectRoute('install', navigate: false);
+        }
+    }
+
     public string $email = '';
 
     public string $password = '';

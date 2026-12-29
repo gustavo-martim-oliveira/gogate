@@ -26,15 +26,17 @@ Esta pasta contém os Dockerfiles e configurações da infraestrutura GoGate.
 
 - `postgres_data`: dados persistentes do PostgreSQL.
 - `redis_data`: dados persistentes do Redis.
+- `admin_storage`: estado do instalador, configuração protegida do banco e arquivos persistentes do Admin.
 
 ## Inicialização do Admin
 
 O Dockerfile do Admin usa `docker/admin/entrypoint.sh`. Durante o startup:
 
 1. Cria diretórios de cache e ajusta permissões.
-2. Aguarda o PostgreSQL aceitar conexões.
-3. Executa `php artisan migrate --force --no-interaction`.
-4. Para nginx/PHP-FPM em execução.
+2. Carrega a configuração PostgreSQL persistida pelo instalador, quando existir.
+3. Se o marcador de instalação ainda não existe, inicia o Laravel sem executar migrations automaticamente.
+4. Após a conclusão do instalador, aguarda o PostgreSQL e executa `php artisan migrate --force --no-interaction`.
+5. Falha de migration impede a inicialização normal.
 
 O comportamento pode ser desativado:
 

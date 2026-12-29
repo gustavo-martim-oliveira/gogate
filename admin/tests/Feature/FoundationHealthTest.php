@@ -22,7 +22,7 @@ class FoundationHealthTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->get('/')
+            ->get('/dashboard')
             ->assertStatus(200)
             ->assertSee('GoGate Control Plane');
     }

@@ -63,14 +63,5 @@ class DatabaseSeeder extends Seeder
             'gateway_requests.view',
         ]);
 
-        $admin = User::query()->updateOrCreate(
-            ['email' => 'admin@gogate.local'],
-            [
-                'name' => 'GoGate Admin',
-                'password' => 'password',
-                'is_admin' => true,
-            ]
-        );
-        $admin->syncRoles([$superAdmin]);
     }
 }

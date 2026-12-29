@@ -10,13 +10,29 @@ use App\Livewire\Incidents\Index as IncidentsIndex;
 use App\Livewire\Infrastructure\Database as DatabaseInfrastructure;
 use App\Livewire\Infrastructure\Redis as RedisInfrastructure;
 use App\Livewire\Infrastructure\Reverb as ReverbInfrastructure;
+use App\Livewire\Install\Installer;
 use App\Livewire\RateLimits\Index as RateLimitsIndex;
 use App\Livewire\RequestLogs\Index as RequestLogsIndex;
 use App\Livewire\Roles\Index as RolesIndex;
 use App\Livewire\Routes\Index as RoutesIndex;
 use App\Livewire\Upstreams\Index as UpstreamsIndex;
 use App\Livewire\Users\Index as UsersIndex;
+use App\Services\InstallationManager;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/', function (InstallationManager $installation) {
+    if (! $installation->isInstalled()) {
+        return redirect()->route('install');
+    }
+
+    return auth()->check()
+        ? redirect()->route('dashboard')
+        : redirect()->route('login');
+});
+
+Route::get('/install', Installer::class)
+    ->middleware('not-installed')
+    ->name('install');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', Login::class)->name('login');
@@ -27,7 +43,7 @@ Route::post('/logout', LogoutController::class)
     ->name('logout');
 
 Route::middleware(['auth', 'admin'])->group(function (): void {
-    Route::get('/', SystemOverview::class)->middleware('can:dashboard.view')->name('dashboard');
+    Route::get('/dashboard', SystemOverview::class)->middleware('can:dashboard.view')->name('dashboard');
     Route::get('/routes', RoutesIndex::class)->middleware('can:routes.view')->name('routes.index');
     Route::get('/upstreams', UpstreamsIndex::class)->middleware('can:upstreams.view')->name('upstreams.index');
     Route::get('/clients', ClientsIndex::class)->middleware('can:api_clients.manage')->name('clients.index');

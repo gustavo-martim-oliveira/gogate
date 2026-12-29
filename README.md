@@ -106,7 +106,19 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Na inicialização do Admin, o entrypoint espera o PostgreSQL e executa `php artisan migrate --force --no-interaction` antes de iniciar nginx/PHP-FPM. A falha de uma migration impede o Admin de iniciar normalmente. Reverb, queue worker e scheduler aguardam o healthcheck do Admin. As migrations não são executadas por worker ou scheduler.
+Ao iniciar pela primeira vez, o GoGate não executa migrations automaticamente antes da configuração inicial. Abra `http://localhost:8000` para iniciar o assistente web em `/install`:
+
+1. Verifique PHP e permissões.
+2. Configure e teste o PostgreSQL.
+3. Crie o primeiro usuário Super Admin.
+4. Valide PostgreSQL, Redis, Reverb e o Data Plane Go.
+5. Execute migrations e roles/permissões.
+6. Escolha instalação limpa ou dados demonstrativos.
+7. Finalize e acesse o login.
+
+O instalador é bloqueado após a conclusão. A página guarda um marcador persistente no volume `admin_storage` e um registro no PostgreSQL. Uma instalação interrompida pode ser retomada pela página `/install`.
+
+Antes da conclusão do instalador, o entrypoint inicia o Admin sem executar migrations automaticamente. Após o bloqueio de instalação existir, o entrypoint pode aguardar o PostgreSQL e executar `php artisan migrate --force --no-interaction`. A falha de uma migration impede o Admin de iniciar normalmente. Reverb, queue worker e scheduler aguardam o healthcheck do Admin. Somente o Admin executa migrations automaticamente.
 
 Para desativar a execução automática temporariamente:
 
