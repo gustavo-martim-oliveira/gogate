@@ -45,11 +45,12 @@ class WebInstallerTest extends TestCase
     public function test_admin_password_confirmation_is_validated_and_advances(): void
     {
         app(InstallationManager::class)->writeState([
-            'step' => 3,
-            'completed' => ['1', '2'],
+            'locale' => 'pt_BR',
+            'step' => 4,
+            'completed' => ['1', '2', '3'],
         ]);
         $component = Livewire::test(Installer::class)
-            ->set('step', 3)
+            ->set('step', 4)
             ->set('adminName', 'Installation Admin')
             ->set('adminEmail', 'admin@example.com')
             ->set('adminPassword', 'A-very-secure-password-123')
@@ -61,10 +62,10 @@ class WebInstallerTest extends TestCase
         $component
             ->set('adminPasswordConfirmation', 'A-very-secure-password-123')
             ->call('continueFromAdmin')
-            ->assertSet('step', 4);
+            ->assertSet('step', 5);
 
         $state = app(InstallationManager::class)->readState();
-        $this->assertContains('3', $state['completed']);
+        $this->assertContains('4', $state['completed']);
         $this->assertSame('admin@example.com', $state['admin']['email']);
         $this->assertTrue(password_verify('A-very-secure-password-123', $state['admin']['password_hash']));
     }
@@ -73,14 +74,15 @@ class WebInstallerTest extends TestCase
     {
         $manager = app(InstallationManager::class);
         $manager->writeState([
-            'step' => 7,
-            'completed' => ['2', '3', '4', '5', '6'],
+            'locale' => 'pt_BR',
+            'step' => 8,
+            'completed' => ['2', '3', '4', '5', '6', '7'],
         ]);
 
         Livewire::test(Installer::class)
             ->assertSet('step', 1)
             ->assertSet('completed', [])
-            ->assertSee('A instalação foi reiniciada');
+            ->assertSee(__('installer.sequence_reset'));
 
         $this->assertSame([
             'step' => 1,
@@ -93,28 +95,30 @@ class WebInstallerTest extends TestCase
     {
         $manager = app(InstallationManager::class);
         $manager->writeState([
-            'step' => 4,
-            'completed' => ['1', '2', '3'],
+            'locale' => 'pt_BR',
+            'step' => 5,
+            'completed' => ['1', '2', '3', '4'],
         ]);
 
         Livewire::test(Installer::class)
-            ->assertSet('step', 4)
-            ->assertSet('completed', ['1', '2', '3']);
+            ->assertSet('step', 5)
+            ->assertSet('completed', ['1', '2', '3', '4']);
     }
 
     public function test_clean_install_creates_no_demo_entities(): void
     {
         app(InstallationManager::class)->writeState([
-            'step' => 6,
-            'completed' => ['1', '2', '3', '4', '5'],
+            'locale' => 'pt_BR',
+            'step' => 7,
+            'completed' => ['1', '2', '3', '4', '5', '6'],
         ]);
         Livewire::test(Installer::class)
-            ->set('step', 6)
+            ->set('step', 7)
             ->set('demoMode', 'clean')
             ->call('createDemoData')
-            ->assertSet('step', 7)
+            ->assertSet('step', 8)
             ->assertSet('demoApiKey', null)
-            ->assertSee('Nenhum dado demonstrativo');
+            ->assertSee(__('installer.clean_description'));
 
         $this->assertDatabaseCount('api_keys', 0);
     }
@@ -122,16 +126,17 @@ class WebInstallerTest extends TestCase
     public function test_demo_install_creates_disabled_entities_and_plain_key_once(): void
     {
         app(InstallationManager::class)->writeState([
-            'step' => 6,
-            'completed' => ['1', '2', '3', '4', '5'],
+            'locale' => 'pt_BR',
+            'step' => 7,
+            'completed' => ['1', '2', '3', '4', '5', '6'],
         ]);
         Livewire::test(Installer::class)
-            ->set('step', 6)
+            ->set('step', 7)
             ->set('demoMode', 'demo')
             ->call('createDemoData')
-            ->assertSet('step', 7)
+            ->assertSet('step', 8)
             ->assertNotSet('demoApiKey', null)
-            ->assertSee('Dados demonstrativos criados como inativos');
+            ->assertSee(__('installer.demo_description'));
 
         $this->assertDatabaseCount('api_clients', 1);
         $this->assertDatabaseCount('api_keys', 1);
@@ -147,8 +152,9 @@ class WebInstallerTest extends TestCase
     {
         $manager = app(InstallationManager::class);
         $manager->writeState([
-            'step' => 7,
-            'completed' => ['1', '2', '3', '4', '5', '6'],
+            'locale' => 'pt_BR',
+            'step' => 8,
+            'completed' => ['1', '2', '3', '4', '5', '6', '7'],
         ]);
 
         Livewire::test(Installer::class)
@@ -157,7 +163,7 @@ class WebInstallerTest extends TestCase
         $this->assertTrue($manager->isInstalled());
         $this->assertDatabaseHas('installations', [
             'status' => 'installed',
-            'current_step' => 7,
+            'current_step' => 8,
         ]);
         $this->get('/install')->assertRedirect(route('login'));
     }

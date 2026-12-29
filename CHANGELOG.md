@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.6.0] - 2026-12-29
+
+### Added
+- Brazilian Portuguese, English and Russian locale support through native Laravel translation files.
+- Language selection as the first installer step, before database configuration.
+- Global language persistence in installation state and individual user locale preference.
+- Locale switching in administrative, guest and installer layouts.
+- Locale resolver middleware and locale update route.
+- Automated locale, UTF-8, Cyrillic, preference and installer coverage tests.
+- Contributing, security, support and code-of-conduct documentation.
+- GitHub bug, feature request and Pull Request templates.
+
+### Changed
+- Application default locale is now Brazilian Portuguese.
+- Installer flow now has 8 steps: language, requirements, database, administrator, services, migrations, initial data and completion.
+- Administrative navigation and authentication surfaces use translated labels.
+- Environment templates now default to `pt_BR`.
+
+### Fixed
+- Existing installer state is migrated safely to the new language-first step order.
+- Individual user locale preference takes precedence over global and session fallback values.
+
+### Documentation
+- README and component documentation updated for v0.6.0 and supported languages.
+- Community contribution and vulnerability reporting guidance added.
+- License status explicitly documented as pending; no license was selected automatically.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

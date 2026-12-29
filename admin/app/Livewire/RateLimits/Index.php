@@ -12,7 +12,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 #[Layout('layouts::app')]
-#[Title('Rate Limit Policies — GoGate')]
+#[Title('GoGate')]
 class Index extends Component
 {
     use AuthorizesAdminActions, WithPagination;
@@ -57,7 +57,7 @@ class Index extends Component
                 'is_active' => $validated['isActive'],
             ]);
             $this->audit('rate_limit.updated', 'rate_limit_policy', $policy->id, ['name' => $policy->name]);
-            $this->feedbackMessage = "Policy '{$policy->name}' updated.";
+            $this->feedbackMessage = __('notifications.policy_updated', ['name' => $policy->name]);
         } else {
             $policy = RateLimitPolicy::query()->create([
                 'name' => $validated['name'],
@@ -66,7 +66,7 @@ class Index extends Component
                 'is_active' => $validated['isActive'],
             ]);
             $this->audit('rate_limit.created', 'rate_limit_policy', $policy->id, ['name' => $policy->name]);
-            $this->feedbackMessage = "Policy '{$policy->name}' created.";
+            $this->feedbackMessage = __('notifications.policy_created', ['name' => $policy->name]);
         }
 
         $this->resetForm();
@@ -111,7 +111,7 @@ class Index extends Component
 
         $this->audit('rate_limit.deleted', 'rate_limit_policy', $id, ['name' => $name]);
         $this->confirmingDeleteId = null;
-        $this->feedbackMessage = "Policy '{$name}' deleted.";
+        $this->feedbackMessage = __('notifications.policy_deleted', ['name' => $name]);
     }
 
     public function render(): View

@@ -10,7 +10,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Database — Infraestrutura')]
+#[Title('GoGate')]
 class Database extends Component
 {
     use AuthorizesAdminActions;

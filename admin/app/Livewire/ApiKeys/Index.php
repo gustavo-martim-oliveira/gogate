@@ -13,7 +13,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 #[Layout('layouts::app')]
-#[Title('API Keys — GoGate')]
+#[Title('GoGate')]
 class Index extends Component
 {
     use AuthorizesAdminActions, WithPagination;
@@ -77,7 +77,7 @@ class Index extends Component
 
         $this->name = '';
         $this->expiresAt = null;
-        $this->feedbackMessage = "API Key '{$apiKey->name}' generated. Copy it now — it will not be shown again.";
+        $this->feedbackMessage = __('notifications.api_key_generated', ['name' => $apiKey->name]);
     }
 
     public function dismissPlainKey(): void
@@ -108,7 +108,7 @@ class Index extends Component
 
         $this->audit('api_key.deleted', 'api_key', $id, ['name' => $name]);
         $this->confirmingDeleteId = null;
-        $this->feedbackMessage = "API Key '{$name}' deleted.";
+        $this->feedbackMessage = __('notifications.api_key_deleted', ['name' => $name]);
     }
 
     public function render(): View

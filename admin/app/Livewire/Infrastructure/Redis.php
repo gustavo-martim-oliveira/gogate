@@ -10,7 +10,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Redis — Infraestrutura')]
+#[Title('GoGate')]
 class Redis extends Component
 {
     use AuthorizesAdminActions;

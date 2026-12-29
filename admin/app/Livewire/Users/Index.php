@@ -15,7 +15,7 @@ use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
 
 #[Layout('layouts::app')]
-#[Title('Usuários e Permissões — GoGate')]
+#[Title('GoGate')]
 class Index extends Component
 {
     use AuthorizesAdminActions, WithPagination;
@@ -81,7 +81,7 @@ class Index extends Component
         $user->syncRoles($validated['selectedRoles']);
         $this->audit($action, 'user', $user->id, ['email' => $user->email]);
         $this->resetForm();
-        $this->feedbackMessage = 'Usuário salvo.';
+        $this->feedbackMessage = __('notifications.user_saved');
     }
 
     public function edit(int $id): void
@@ -101,7 +101,7 @@ class Index extends Component
         $this->authorizePermission('users.update');
         $user = User::query()->findOrFail($id);
         if ($user->is(Auth::user())) {
-            $this->errorMessage = 'Você não pode desativar a própria conta.';
+            $this->errorMessage = __('notifications.cannot_disable_self');
 
             return;
         }
@@ -114,7 +114,7 @@ class Index extends Component
         $this->authorizePermission('users.delete');
         $user = User::query()->findOrFail($id);
         if ($user->is(Auth::user())) {
-            $this->errorMessage = 'Você não pode remover a própria conta.';
+            $this->errorMessage = __('notifications.cannot_delete_self');
 
             return;
         }

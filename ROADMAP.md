@@ -1,6 +1,6 @@
 # GoGate Roadmap
 
-Versão atual: **0.5.0**
+Versão atual: **0.6.0**
 
 **GoGate — Open Source API Gateway & Load Balancer**
 
@@ -94,3 +94,18 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [ ] **Planejado**: Exemplos de configuração adicionais.
 - [ ] **Planejado**: Primeira versão pública estável.
 - [ ] **Planejado**: Processo formal de releases e changelogs.
+
+## Fase 6 — Internacionalização e comunidade
+
+- [x] **Concluído**: Idiomas pt_BR, en e ru.
+- [x] **Concluído**: Primeira etapa do instalador dedicada à seleção de idioma.
+- [x] **Concluído**: Persistência global temporária/permanente e preferência individual por usuário.
+- [x] **Concluído**: Seletor de idioma no painel administrativo e na autenticação.
+- [x] **Concluído**: Middleware central de resolução de locale.
+- [x] **Concluído**: Traduções nativas do Laravel por domínio.
+- [x] **Concluído**: Testes de locales, UTF-8, cirílico e preferência de usuário.
+- [x] **Concluído**: Guia CONTRIBUTING e arquivos de suporte da comunidade.
+- [x] **Concluído**: Templates GitHub de bugs, funcionalidades e Pull Requests.
+- [ ] **Planejado**: Cobertura integral de todas as telas administrativas em tradução por domínio.
+- [ ] **Planejado**: Auditoria automática e contínua de textos fixos.
+- [ ] **Planejado**: Licença pública escolhida e autorizada pelo responsável.

@@ -15,26 +15,26 @@ enum LoadBalancerAlgorithm: string
     public function label(): string
     {
         return match ($this) {
-            self::RoundRobin => 'Round Robin',
-            self::WeightedRoundRobin => 'Weighted Round Robin',
-            self::LeastConnections => 'Least Connections',
-            self::Random => 'Random',
-            self::WeightedRandom => 'Weighted Random',
+            self::RoundRobin => __('upstreams.algorithms.round_robin'),
+            self::WeightedRoundRobin => __('upstreams.algorithms.weighted_round_robin'),
+            self::LeastConnections => __('upstreams.algorithms.least_connections'),
+            self::Random => __('upstreams.algorithms.random'),
+            self::WeightedRandom => __('upstreams.algorithms.weighted_random'),
             self::IpHash => 'IP Hash',
-            self::ConsistentHash => 'Consistent Hash',
+            self::ConsistentHash => __('upstreams.algorithms.consistent_hash'),
         };
     }
 
     public function description(): string
     {
         return match ($this) {
-            self::RoundRobin => 'Distribui sequencialmente entre targets saudáveis.',
-            self::WeightedRoundRobin => 'Distribui proporcionalmente aos pesos em sequência.',
-            self::LeastConnections => 'Seleciona o target com menos requisições em andamento.',
-            self::Random => 'Seleciona aleatoriamente entre targets saudáveis.',
-            self::WeightedRandom => 'Seleciona aleatoriamente conforme o peso dos targets.',
-            self::IpHash => 'Mantém afinidade do IP normalizado com o mesmo target.',
-            self::ConsistentHash => 'Usa hash consistente para limitar redistribuição ao alterar targets.',
+            self::RoundRobin => __('upstreams.algorithm_descriptions.round_robin'),
+            self::WeightedRoundRobin => __('upstreams.algorithm_descriptions.weighted_round_robin'),
+            self::LeastConnections => __('upstreams.algorithm_descriptions.least_connections'),
+            self::Random => __('upstreams.algorithm_descriptions.random'),
+            self::WeightedRandom => __('upstreams.algorithm_descriptions.weighted_random'),
+            self::IpHash => __('upstreams.algorithm_descriptions.ip_hash'),
+            self::ConsistentHash => __('upstreams.algorithm_descriptions.consistent_hash'),
         };
     }
 }

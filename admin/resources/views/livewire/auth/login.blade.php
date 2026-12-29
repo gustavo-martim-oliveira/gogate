@@ -4,14 +4,14 @@
             GG
         </span>
         <div>
-            <h1 class="text-lg font-semibold text-white">GoGate Control Plane</h1>
-            <p class="text-xs text-slate-400">Administrator authentication required</p>
+            <h1 class="text-lg font-semibold text-white">{{ __('authentication.title') }}</h1>
+            <p class="text-xs text-slate-400">{{ __('authentication.subtitle') }}</p>
         </div>
     </div>
 
     <form wire:submit="authenticate" class="space-y-4">
         <div>
-            <label for="email" class="mb-1.5 block text-xs font-medium text-slate-300">Email</label>
+            <label for="email" class="mb-1.5 block text-xs font-medium text-slate-300">{{ __('authentication.email') }}</label>
             <input id="email"
                    type="email"
                    wire:model="email"
@@ -24,7 +24,7 @@
         </div>
 
         <div>
-            <label for="password" class="mb-1.5 block text-xs font-medium text-slate-300">Password</label>
+            <label for="password" class="mb-1.5 block text-xs font-medium text-slate-300">{{ __('authentication.password') }}</label>
             <input id="password"
                    type="password"
                    wire:model="password"
@@ -38,12 +38,12 @@
 
         <label class="flex items-center gap-2 text-xs text-slate-400">
             <input type="checkbox" wire:model="remember" class="rounded border-slate-700 bg-slate-950 text-cyan-500">
-            <span>Keep session active</span>
+            <span>{{ __('authentication.remember') }}</span>
         </label>
 
         <button type="submit"
                 class="w-full rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400">
-            Sign in
+            {{ __('authentication.sign_in') }}
         </button>
     </form>
 </div>

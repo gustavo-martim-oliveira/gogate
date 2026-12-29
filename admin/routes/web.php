@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\LogoutController;
+use App\Http\Controllers\LocaleController;
 use App\Livewire\ApiKeys\Index as ApiKeysIndex;
 use App\Livewire\AuditLogs\Index as AuditLogsIndex;
 use App\Livewire\Auth\Login;
@@ -19,6 +20,8 @@ use App\Livewire\Upstreams\Index as UpstreamsIndex;
 use App\Livewire\Users\Index as UsersIndex;
 use App\Services\InstallationManager;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/locale', [LocaleController::class, 'update'])->name('locale.update');
 
 Route::get('/', function (InstallationManager $installation) {
     if (! $installation->isInstalled()) {

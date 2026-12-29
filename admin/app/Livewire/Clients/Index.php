@@ -12,7 +12,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 #[Layout('layouts::app')]
-#[Title('API Clients — GoGate')]
+#[Title('GoGate')]
 class Index extends Component
 {
     use AuthorizesAdminActions, WithPagination;
@@ -53,7 +53,7 @@ class Index extends Component
                 'is_active' => $validated['isActive'],
             ]);
             $this->audit('client.updated', 'api_client', $client->id, ['name' => $client->name]);
-            $this->feedbackMessage = "Client '{$client->name}' updated.";
+            $this->feedbackMessage = __('notifications.client_updated', ['name' => $client->name]);
         } else {
             $client = ApiClient::query()->create([
                 'name' => $validated['name'],
@@ -61,7 +61,7 @@ class Index extends Component
                 'is_active' => $validated['isActive'],
             ]);
             $this->audit('client.created', 'api_client', $client->id, ['name' => $client->name]);
-            $this->feedbackMessage = "Client '{$client->name}' created.";
+            $this->feedbackMessage = __('notifications.client_created', ['name' => $client->name]);
         }
 
         $this->resetForm();
@@ -105,7 +105,7 @@ class Index extends Component
 
         $this->audit('client.deleted', 'api_client', $id, ['name' => $name]);
         $this->confirmingDeleteId = null;
-        $this->feedbackMessage = "Client '{$name}' deleted.";
+        $this->feedbackMessage = __('notifications.client_deleted', ['name' => $name]);
     }
 
     public function render(): View

@@ -11,7 +11,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 #[Layout('layouts::app')]
-#[Title('Roles & Permissions — GoGate')]
+#[Title('GoGate')]
 class Index extends Component
 {
     use AuthorizesAdminActions;
@@ -46,7 +46,7 @@ class Index extends Component
             $role = Role::findOrCreate($validated['name'], 'web');
         }
         $role->syncPermissions($validated['selectedPermissions']);
-        $this->feedbackMessage = 'Perfil atualizado.';
+        $this->feedbackMessage = __('notifications.role_updated');
         $this->resetForm();
     }
 

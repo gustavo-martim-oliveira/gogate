@@ -12,6 +12,7 @@ use App\Models\UpstreamTarget;
 use App\Models\User;
 use App\Services\ApiKeyGenerator;
 use App\Services\InstallationManager;
+use App\Support\LocaleResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
@@ -22,10 +23,12 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 #[Layout('layouts::install')]
-#[Title('Instalar GoGate')]
+#[Title('GoGate')]
 class Installer extends Component
 {
     public int $step = 1;
+
+    public string $locale = 'pt_BR';
 
     public array $completed = [];
 
@@ -76,12 +79,22 @@ class Installer extends Component
         $state = $installation->readState();
         $this->completed = array_values(array_unique(array_map('strval', $state['completed'] ?? [])));
         $requestedStep = (int) ($state['step'] ?? 1);
+        $this->locale = $installation->readLocale();
+        if (! isset($state['locale'])) {
+            $this->completed = array_values(array_unique(array_map(
+                fn (string $step): string => (string) ((int) $step + 1),
+                $this->completed,
+            )));
+            $requestedStep = min(8, $requestedStep + 1);
+        }
+        app()->setLocale($this->locale);
+        session()->put('gogate_locale', $this->locale);
 
-        if ($requestedStep === 7 && array_diff(['1', '2', '3', '4', '5', '6'], $this->completed) !== []) {
+        if ($requestedStep === 8 && array_diff(['1', '2', '3', '4', '5', '6', '7'], $this->completed) !== []) {
             $this->resetInstallationState($installation);
             $this->step = 1;
             $this->completed = [];
-            $this->errorMessage = 'A instalação foi reiniciada porque uma etapa obrigatória não havia sido concluída.';
+            $this->errorMessage = __('installer.sequence_reset');
         } else {
             $this->step = $requestedStep;
         }
@@ -94,6 +107,27 @@ class Installer extends Component
             $this->dbPassword = (string) ($database['password'] ?? '');
         }
         $this->refreshRequirements();
+    }
+
+    public function selectLocale(InstallationManager $installation, LocaleResolver $resolver): void
+    {
+        $locale = $resolver->normalize($this->locale);
+        if ($locale === null) {
+            $this->locale = 'pt_BR';
+            $locale = 'pt_BR';
+        }
+        $this->locale = $locale;
+        app()->setLocale($locale);
+        session()->put('gogate_locale', $locale);
+        $installation->setLocale($locale);
+    }
+
+    public function continueFromLanguage(InstallationManager $installation): void
+    {
+        $this->selectLocale($installation, app(LocaleResolver::class));
+        $installation->markStepCompleted(1);
+        $this->completed = $installation->readState()['completed'] ?? $this->completed;
+        $this->goToStep(2, $installation);
     }
 
     public function refreshRequirements(): void
@@ -115,23 +149,23 @@ class Installer extends Component
             ],
             'extensions' => [
                 'ok' => ! in_array(false, $extensionResults, true),
-                'message' => 'Extensões PHP requeridas: '.implode(', ', array_keys(array_filter($extensionResults, fn ($ok) => ! $ok))),
+                'message' => __('installer.required_extensions').': '.implode(', ', array_keys(array_filter($extensionResults, fn ($ok) => ! $ok))),
                 'required' => true,
                 'details' => $extensionResults,
             ],
             'storage_writable' => [
                 'ok' => is_writable(storage_path()) && is_writable(storage_path('framework')) && is_writable(storage_path('logs')),
-                'message' => 'Diretórios storage possuem permissão de escrita.',
+                'message' => __('installer.storage_writable'),
                 'required' => true,
             ],
             'cache_writable' => [
                 'ok' => is_writable(base_path('bootstrap/cache')),
-                'message' => 'bootstrap/cache possui permissão de escrita.',
+                'message' => __('installer.cache_writable'),
                 'required' => true,
             ],
             'app_key' => [
                 'ok' => is_string(config('app.key')) && config('app.key') !== '',
-                'message' => config('app.key') ? 'APP_KEY configurada.' : 'APP_KEY não configurada.',
+                'message' => config('app.key') ? __('installer.app_key_configured') : __('installer.app_key_missing'),
                 'required' => true,
             ],
         ];
@@ -142,15 +176,15 @@ class Installer extends Component
         $this->refreshRequirements();
         foreach ($this->requirements as $requirement) {
             if (($requirement['required'] ?? false) && ! ($requirement['ok'] ?? false)) {
-                $this->errorMessage = 'Existem requisitos obrigatórios pendentes.';
+                $this->errorMessage = __('installer.required_pending');
 
                 return;
             }
         }
 
-        $installation->markStepCompleted(1);
+        $installation->markStepCompleted(2);
         $this->completed = array_values($installation->readState()['completed'] ?? []);
-        $this->goToStep(2, $installation);
+        $this->goToStep(3, $installation);
     }
 
     public function testDatabase(InstallationManager $installation): void
@@ -164,9 +198,9 @@ class Installer extends Component
             'password' => $this->dbPassword,
         ]);
         if (($this->databaseStatus['status'] ?? '') === 'ok') {
-            $this->feedbackMessage = 'Conexão PostgreSQL estabelecida.';
+            $this->feedbackMessage = __('installer.postgres_connected');
         } else {
-            $this->errorMessage = $this->databaseStatus['message'] ?? 'Falha na conexão PostgreSQL.';
+            $this->errorMessage = $this->databaseStatus['message'] ?? __('installer.postgres_failed');
         }
     }
 
@@ -190,7 +224,7 @@ class Installer extends Component
         ]);
         if (($status['status'] ?? '') !== 'ok') {
             $this->databaseStatus = $status;
-            $this->errorMessage = $status['message'] ?? 'Falha na conexão PostgreSQL.';
+            $this->errorMessage = $status['message'] ?? __('installer.postgres_failed');
 
             return;
         }
@@ -203,9 +237,9 @@ class Installer extends Component
             'password' => $validated['dbPassword'],
         ]);
         $this->databaseStatus = $status;
-        $installation->markStepCompleted(2);
+        $installation->markStepCompleted(3);
         $this->completed = $installation->readState()['completed'] ?? $this->completed;
-        $this->goToStep(3, $installation);
+        $this->goToStep(4, $installation);
     }
 
     public function continueFromAdmin(InstallationManager $installation): void
@@ -225,9 +259,9 @@ class Installer extends Component
             'password_hash' => Hash::make($this->adminPassword),
         ];
         $installation->writeState($state);
-        $installation->markStepCompleted(3);
+        $installation->markStepCompleted(4);
         $this->completed = $installation->readState()['completed'] ?? $this->completed;
-        $this->goToStep(4, $installation);
+        $this->goToStep(5, $installation);
     }
 
     public function testServices(InstallationManager $installation): void
@@ -247,14 +281,14 @@ class Installer extends Component
         $postgresOk = ($this->serviceStatus['postgresql']['status'] ?? '') === 'ok';
         $redisOk = ($this->serviceStatus['redis']['status'] ?? '') === 'ok';
         if (! $postgresOk || ! $redisOk) {
-            $this->errorMessage = 'PostgreSQL e Redis são obrigatórios.';
+            $this->errorMessage = __('installer.postgres_required');
 
             return;
         }
 
-        $installation->markStepCompleted(4);
+        $installation->markStepCompleted(5);
         $this->completed = $installation->readState()['completed'] ?? $this->completed;
-        $this->goToStep(5, $installation);
+        $this->goToStep(6, $installation);
     }
 
     public function runMigrationsAndSetup(InstallationManager $installation): void
@@ -265,7 +299,7 @@ class Installer extends Component
         try {
             $database = $installation->databaseConfig();
             if ($database === []) {
-                throw new \RuntimeException('Configure o banco antes das migrations.');
+                throw new \RuntimeException(__('installer.database_before_migrations'));
             }
             $installation->setDatabaseConfig($database);
 
@@ -273,26 +307,26 @@ class Installer extends Component
             $this->migrationStatus[] = [
                 'step' => 'migrations',
                 'status' => $exitCode === 0 ? 'ok' : 'error',
-                'message' => trim(Artisan::output()) ?: 'Migrations concluídas.',
+                'message' => trim(Artisan::output()) ?: __('installer.migrations_description'),
             ];
             if ($exitCode !== 0) {
-                throw new \RuntimeException('Falha ao executar migrations.');
+                throw new \RuntimeException(__('installer.migrations_failed'));
             }
 
             $exitCode = Artisan::call('db:seed', ['--class' => 'DatabaseSeeder', '--force' => true, '--no-interaction' => true]);
             $this->migrationStatus[] = [
                 'step' => 'roles_permissions',
                 'status' => $exitCode === 0 ? 'ok' : 'error',
-                'message' => trim(Artisan::output()) ?: 'Roles e permissões configuradas.',
+                'message' => trim(Artisan::output()) ?: __('roles.description'),
             ];
             if ($exitCode !== 0) {
-                throw new \RuntimeException('Falha ao configurar roles e permissões.');
+                throw new \RuntimeException(__('installer.seeding_failed'));
             }
 
             $state = $installation->readState();
             $admin = $state['admin'] ?? null;
             if (! is_array($admin) || empty($admin['email']) || empty($admin['password_hash'])) {
-                throw new \RuntimeException('Dados do administrador não encontrados.');
+                throw new \RuntimeException(__('installer.admin_not_found'));
             }
 
             $superAdmin = Role::findOrCreate('Super Admin', 'web');
@@ -315,29 +349,29 @@ class Installer extends Component
             $this->migrationStatus[] = [
                 'step' => 'administrator',
                 'status' => 'ok',
-                'message' => 'Super Admin configurado.',
+                'message' => __('installer.super_admin_configured'),
             ];
 
             Installation::query()->updateOrCreate(
                 ['id' => 1],
                 [
                     'status' => 'in_progress',
-                    'current_step' => 5,
+                    'current_step' => 6,
                     'completed_steps' => $installation->readState()['completed'] ?? [],
                 ],
             );
 
-            $installation->markStepCompleted(5);
+            $installation->markStepCompleted(6);
             $this->completed = $installation->readState()['completed'] ?? $this->completed;
-            $this->goToStep(6, $installation);
-            $this->feedbackMessage = 'Migrations e configuração inicial concluídas.';
+            $this->goToStep(7, $installation);
+            $this->feedbackMessage = __('installer.migrations_description');
         } catch (\Throwable $exception) {
             $this->migrationStatus[] = [
                 'step' => 'installation',
                 'status' => 'error',
-                'message' => 'Falha durante a configuração inicial.',
+                'message' => __('installer.initial_setup_failed'),
             ];
-            $this->errorMessage = 'Não foi possível concluir esta etapa. Os dados existentes não foram removidos.';
+            $this->errorMessage = __('installer.preserved_data_error');
         }
     }
 
@@ -346,10 +380,10 @@ class Installer extends Component
         $this->resetMessages();
 
         if ($this->demoMode === 'clean') {
-            $installation->markStepCompleted(6);
+            $installation->markStepCompleted(7);
             $this->completed = $installation->readState()['completed'] ?? $this->completed;
-            $this->goToStep(7, $installation);
-            $this->demoStatus = ['status' => 'ok', 'message' => 'Instalação limpa selecionada. Nenhum dado demonstrativo foi criado.'];
+            $this->goToStep(8, $installation);
+            $this->demoStatus = ['status' => 'ok', 'message' => __('installer.clean_description')];
 
             return;
         }
@@ -357,7 +391,7 @@ class Installer extends Component
         try {
             $client = ApiClient::query()->updateOrCreate(
                 ['name' => 'Demo Mobile App'],
-                ['description' => 'Dados demonstrativos identificados pelo nome Demo.', 'is_active' => false],
+                ['description' => __('installer.demo_description'), 'is_active' => false],
             );
             $generator = app(ApiKeyGenerator::class);
             $credential = $generator->generate();
@@ -374,7 +408,7 @@ class Installer extends Component
             $upstream = Upstream::query()->updateOrCreate(
                 ['name' => 'Demo Upstream'],
                 [
-                    'description' => 'Upstream demonstrativo; permanece inativo.',
+                    'description' => __('installer.demo_description'),
                     'algorithm' => 'round_robin',
                     'is_active' => false,
                     'require_api_key' => true,
@@ -401,25 +435,25 @@ class Installer extends Component
             $this->demoApiKey = $credential['plain'];
             $this->demoStatus = [
                 'status' => 'ok',
-                'message' => 'Dados demonstrativos criados como inativos.',
+                'message' => __('installer.demo_description'),
             ];
-            $installation->markStepCompleted(6);
+            $installation->markStepCompleted(7);
             $this->completed = $installation->readState()['completed'] ?? $this->completed;
-            $this->goToStep(7, $installation);
+            $this->goToStep(8, $installation);
         } catch (\Throwable) {
-            $this->demoStatus = ['status' => 'error', 'message' => 'Não foi possível criar os dados demonstrativos.'];
-            $this->errorMessage = 'Falha ao criar dados demonstrativos.';
+            $this->demoStatus = ['status' => 'error', 'message' => __('installer.demo_create_failed')];
+            $this->errorMessage = __('installer.demo_create_failed');
         }
     }
 
     public function finalize(InstallationManager $installation): void
     {
         $this->resetMessages();
-        $required = ['1', '2', '3', '4', '5', '6'];
+        $required = ['1', '2', '3', '4', '5', '6', '7'];
         $completed = array_values(array_unique(array_map('strval', $installation->readState()['completed'] ?? [])));
         if (array_diff($required, $completed) !== []) {
             $this->resetInstallationState($installation);
-            $this->errorMessage = 'A instalação foi revertida ao início porque existiam etapas obrigatórias pendentes.';
+            $this->errorMessage = __('installer.required_pending');
 
             return;
         }
@@ -429,20 +463,20 @@ class Installer extends Component
             if ($installationRecord) {
                 $installationRecord->update([
                     'status' => 'installed',
-                    'current_step' => 7,
+                    'current_step' => 8,
                     'completed_steps' => $required,
                     'installed_at' => now(),
                 ]);
             } else {
                 Installation::query()->create([
                     'status' => 'installed',
-                    'current_step' => 7,
+                    'current_step' => 8,
                     'completed_steps' => $required,
                     'installed_at' => now(),
                 ]);
             }
         } catch (\Throwable) {
-            $this->errorMessage = 'Não foi possível registrar o estado permanente da instalação.';
+            $this->errorMessage = __('errors.server_error');
 
             return;
         }
@@ -454,8 +488,8 @@ class Installer extends Component
             'roles_permissions' => 'configured',
             'demo_mode' => $this->demoMode,
         ]);
-        $this->goToStep(7, $installation);
-        $this->feedbackMessage = 'GoGate instalado com sucesso.';
+        $this->goToStep(8, $installation);
+        $this->feedbackMessage = __('installer.installed_success');
     }
 
     public function goToStep(int $step, InstallationManager $installation): void
@@ -464,7 +498,7 @@ class Installer extends Component
         $requiredBeforeStep = array_map('strval', range(1, max(0, $step - 1)));
         if ($step > 1 && array_diff($requiredBeforeStep, $completed) !== []) {
             $this->resetInstallationState($installation);
-            $this->errorMessage = 'A instalação foi revertida ao início porque uma etapa foi acessada fora da sequência.';
+            $this->errorMessage = __('installer.sequence_reset');
 
             return;
         }

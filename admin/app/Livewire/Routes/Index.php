@@ -14,7 +14,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 #[Layout('layouts::app')]
-#[Title('Gateway Routes — GoGate')]
+#[Title('GoGate')]
 class Index extends Component
 {
     use AuthorizesAdminActions, WithPagination;
@@ -95,11 +95,11 @@ class Index extends Component
             $route = GatewayRoute::query()->findOrFail($this->editingId);
             $route->update($payload);
             $this->audit('route.updated', 'gateway_route', $route->id, ['name' => $route->name, 'path' => $route->path]);
-            $this->feedbackMessage = "Route '{$route->name}' updated.";
+            $this->feedbackMessage = __('notifications.route_updated', ['name' => $route->name]);
         } else {
             $route = GatewayRoute::query()->create($payload);
             $this->audit('route.created', 'gateway_route', $route->id, ['name' => $route->name, 'path' => $route->path]);
-            $this->feedbackMessage = "Route '{$route->name}' created.";
+            $this->feedbackMessage = __('notifications.route_created', ['name' => $route->name]);
         }
 
         $this->resetForm();
@@ -150,7 +150,7 @@ class Index extends Component
 
         $this->audit('route.deleted', 'gateway_route', $id, ['name' => $name]);
         $this->confirmingDeleteId = null;
-        $this->feedbackMessage = "Route '{$name}' deleted.";
+        $this->feedbackMessage = __('notifications.route_deleted', ['name' => $name]);
     }
 
     public function render(): View

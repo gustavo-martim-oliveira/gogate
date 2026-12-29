@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'GoGate — API Gateway Control Plane' }}</title>
+    <title>{{ $title ?? __('navigation.control_plane').' — GoGate' }}</title>
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
@@ -30,26 +30,26 @@
 
             @php
                 $navItems = [
-                    ['route' => 'dashboard', 'label' => 'Overview', 'permission' => 'dashboard.view', 'section' => 'Visão Geral'],
-                    ['route' => 'routes.index', 'label' => 'Routes', 'permission' => 'routes.view', 'section' => 'Gateway'],
-                    ['route' => 'upstreams.index', 'label' => 'Upstreams & Targets', 'permission' => 'upstreams.view', 'section' => 'Gateway'],
-                    ['route' => 'clients.index', 'label' => 'API Clients', 'permission' => 'api_clients.manage', 'section' => 'Gateway'],
-                    ['route' => 'api-keys.index', 'label' => 'API Keys', 'permission' => 'api_keys.manage', 'section' => 'Gateway'],
-                    ['route' => 'rate-limits.index', 'label' => 'Rate Limits', 'permission' => 'rate_limits.manage', 'section' => 'Gateway'],
-                    ['route' => 'gateway-request-logs.index', 'label' => 'Gateway Request Logs', 'permission' => 'gateway_requests.view', 'section' => 'Observabilidade'],
-                    ['route' => 'incidents.index', 'label' => 'Incidentes e Alertas', 'permission' => 'incidents.view', 'section' => 'Observabilidade'],
-                    ['route' => 'audit-logs.index', 'label' => 'Logs de Auditoria', 'permission' => 'audit_logs.view', 'section' => 'Observabilidade'],
-                    ['route' => 'infra.redis', 'label' => 'Redis', 'permission' => 'redis.view', 'section' => 'Infraestrutura'],
-                    ['route' => 'infra.database', 'label' => 'Database', 'permission' => 'database.view', 'section' => 'Infraestrutura'],
-                    ['route' => 'infra.reverb', 'label' => 'Reverb', 'permission' => 'reverb.view', 'section' => 'Infraestrutura'],
-                    ['route' => 'users.index', 'label' => 'Usuários', 'permission' => 'users.view', 'section' => 'Administração'],
-                    ['route' => 'roles.index', 'label' => 'Roles & Permissions', 'permission' => 'roles.view', 'section' => 'Administração'],
+                    ['route' => 'dashboard', 'label' => __('navigation.overview'), 'permission' => 'dashboard.view', 'section' => __('navigation.overview')],
+                    ['route' => 'routes.index', 'label' => __('navigation.routes'), 'permission' => 'routes.view', 'section' => __('navigation.gateway')],
+                    ['route' => 'upstreams.index', 'label' => __('navigation.upstreams_targets'), 'permission' => 'upstreams.view', 'section' => __('navigation.gateway')],
+                    ['route' => 'clients.index', 'label' => __('navigation.api_clients'), 'permission' => 'api_clients.manage', 'section' => __('navigation.gateway')],
+                    ['route' => 'api-keys.index', 'label' => __('navigation.api_keys'), 'permission' => 'api_keys.manage', 'section' => __('navigation.gateway')],
+                    ['route' => 'rate-limits.index', 'label' => __('navigation.rate_limits'), 'permission' => 'rate_limits.manage', 'section' => __('navigation.gateway')],
+                    ['route' => 'gateway-request-logs.index', 'label' => __('navigation.gateway_logs'), 'permission' => 'gateway_requests.view', 'section' => __('navigation.observability')],
+                    ['route' => 'incidents.index', 'label' => __('navigation.incidents'), 'permission' => 'incidents.view', 'section' => __('navigation.observability')],
+                    ['route' => 'audit-logs.index', 'label' => __('navigation.audit_logs'), 'permission' => 'audit_logs.view', 'section' => __('navigation.observability')],
+                    ['route' => 'infra.redis', 'label' => __('navigation.redis'), 'permission' => 'redis.view', 'section' => __('navigation.infrastructure')],
+                    ['route' => 'infra.database', 'label' => __('navigation.database'), 'permission' => 'database.view', 'section' => __('navigation.infrastructure')],
+                    ['route' => 'infra.reverb', 'label' => __('navigation.reverb'), 'permission' => 'reverb.view', 'section' => __('navigation.infrastructure')],
+                    ['route' => 'users.index', 'label' => __('navigation.users'), 'permission' => 'users.view', 'section' => __('navigation.administration')],
+                    ['route' => 'roles.index', 'label' => __('navigation.roles_permissions'), 'permission' => 'roles.view', 'section' => __('navigation.administration')],
                 ];
             @endphp
 
             <nav class="flex-1 space-y-1 p-4 text-sm">
                 <p class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Control Plane
+                    {{ __('navigation.control_plane') }}
                 </p>
                 @foreach ($navItems as $item)
                     @continue(! auth()->user()?->can($item['permission']))
@@ -83,7 +83,7 @@
                         @csrf
                         <button type="submit"
                                 class="w-full rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800 hover:text-white">
-                            Sign out
+                            {{ __('navigation.sign_out') }}
                         </button>
                     </form>
                 </div>
@@ -94,13 +94,24 @@
         <div class="flex flex-1 flex-col">
             <header class="flex h-16 items-center justify-between border-b border-slate-800/80 bg-slate-900/50 px-6 backdrop-blur">
                 <div>
-                    <h1 class="text-sm font-semibold text-white">{{ $title ?? 'Control Plane' }}</h1>
+                    <h1 class="text-sm font-semibold text-white">{{ $title ?? __('navigation.control_plane') }}</h1>
                     <p class="text-xs text-slate-400">Go Core + Laravel 13 + Livewire 4 + Reverb</p>
                 </div>
                 <div class="flex items-center gap-3 text-xs text-slate-400">
+                    <form method="POST" action="{{ route('locale.update') }}" class="flex items-center">
+                        @csrf
+                        <label class="sr-only" for="gogate-locale">{{ __('common.language') }}</label>
+                        <select id="gogate-locale" name="locale" onchange="this.form.submit()" class="rounded-md border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                            @foreach ($availableLocales as $localeCode => $locale)
+                                <option value="{{ $localeCode }}" @selected($currentLocale === $localeCode)>
+                                    {{ $locale['name'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </form>
                     <span class="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1">
                         <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
-                        Control Plane Active
+                        {{ __('navigation.control_plane') }} — {{ __('common.active') }}
                     </span>
                 </div>
             </header>
@@ -156,7 +167,7 @@
                 toast.className = 'fixed bottom-6 right-6 z-50 max-w-sm rounded-xl border p-4 text-sm text-white shadow-2xl ' + severityColor;
                 const title = document.createElement('strong');
                 title.className = 'block';
-                title.textContent = event.title || 'Alerta do GoGate';
+                title.textContent = event.title || @json(__('notifications.incident_alert'));
                 const detail = document.createElement('span');
                 detail.className = 'mt-1 block text-xs text-slate-200';
                 detail.textContent = (event.upstream || 'Gateway') + (event.route ? ' · ' + event.route : '');
@@ -165,11 +176,11 @@
                 const link = document.createElement('a');
                 link.className = 'text-xs text-cyan-300';
                 link.href = /^\/incidents\?/.test(event.url || '') ? event.url : '/incidents';
-                link.textContent = 'Abrir incidente';
+                link.textContent = @json(__('notifications.open_incident'));
                 const dismiss = document.createElement('button');
                 dismiss.type = 'button';
                 dismiss.className = 'text-xs text-slate-300';
-                dismiss.textContent = 'Dispensar';
+                dismiss.textContent = @json(__('notifications.dismiss'));
                 dismiss.addEventListener('click', () => toast.remove());
                 actions.append(link, dismiss);
                 toast.append(title, detail, actions);

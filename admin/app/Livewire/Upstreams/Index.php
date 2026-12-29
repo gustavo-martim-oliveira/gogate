@@ -17,7 +17,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 #[Layout('layouts::app')]
-#[Title('Upstreams & Targets — GoGate')]
+#[Title('GoGate')]
 class Index extends Component
 {
     use AuthorizesAdminActions, WithPagination;
@@ -104,7 +104,7 @@ class Index extends Component
                 'require_api_key' => $validated['requireApiKey'],
             ]);
             $this->audit('upstream.updated', 'upstream', $upstream->id, ['name' => $upstream->name]);
-            $this->feedbackMessage = "Upstream '{$upstream->name}' updated.";
+            $this->feedbackMessage = __('notifications.upstream_updated', ['name' => $upstream->name]);
         } else {
             $upstream = Upstream::query()->create([
                 'name' => $validated['name'],
@@ -114,7 +114,7 @@ class Index extends Component
                 'require_api_key' => $validated['requireApiKey'],
             ]);
             $this->audit('upstream.created', 'upstream', $upstream->id, ['name' => $upstream->name]);
-            $this->feedbackMessage = "Upstream '{$upstream->name}' created.";
+            $this->feedbackMessage = __('notifications.upstream_created', ['name' => $upstream->name]);
             $this->targetUpstreamId = $upstream->id;
         }
 
@@ -163,7 +163,7 @@ class Index extends Component
 
         $upstream = Upstream::query()->withCount('routes')->findOrFail($id);
         if ($upstream->routes_count > 0) {
-            $this->errorMessage = "Cannot delete upstream '{$upstream->name}' while {$upstream->routes_count} route(s) reference it.";
+            $this->errorMessage = __('notifications.upstream_delete_blocked', ['name' => $upstream->name, 'count' => $upstream->routes_count]);
             $this->confirmingDeleteId = null;
 
             return;
@@ -173,7 +173,7 @@ class Index extends Component
         $upstream->delete();
         $this->audit('upstream.deleted', 'upstream', $id, ['name' => $name]);
         $this->confirmingDeleteId = null;
-        $this->feedbackMessage = "Upstream '{$name}' deleted.";
+        $this->feedbackMessage = __('notifications.upstream_deleted', ['name' => $name]);
     }
 
     public function selectForTargets(int $upstreamId): void
@@ -222,7 +222,7 @@ class Index extends Component
         $this->targetPriority = 100;
         $this->targetHealthy = true;
         $this->targetActive = true;
-        $this->feedbackMessage = 'Target added to upstream.';
+        $this->feedbackMessage = __('notifications.target_added');
     }
 
     public function toggleTargetActive(int $targetId): void
@@ -236,8 +236,8 @@ class Index extends Component
             'is_active' => $target->is_active,
         ]);
         $this->feedbackMessage = $target->is_active
-            ? 'Target enabled.'
-            : 'Target disabled. In-flight requests will finish normally.';
+            ? __('notifications.target_enabled')
+            : __('notifications.target_disabled');
     }
 
     public function editTarget(int $targetId): void
@@ -303,7 +303,7 @@ class Index extends Component
             'is_active' => $target->is_active,
             'rate_limit_enabled' => $target->rate_limit_enabled,
         ]);
-        $this->feedbackMessage = 'Target configuration updated.';
+        $this->feedbackMessage = __('notifications.target_updated');
         $this->editingTargetId = null;
         $this->targetConnectionResult = null;
     }
@@ -320,7 +320,7 @@ class Index extends Component
                 'latency_ms' => 0,
                 'error' => $urlError,
             ];
-            $this->errorMessage = 'Target connection check failed.';
+            $this->errorMessage = __('notifications.target_connection_failed');
 
             return;
         }
@@ -336,8 +336,8 @@ class Index extends Component
                 'error' => $successful ? null : 'HTTP '.$response->status(),
             ];
             $this->feedbackMessage = $successful
-                ? "Target connection successful ({$latency} ms)."
-                : 'Target returned an HTTP error.';
+                ? __('notifications.target_connection_success', ['latency' => $latency])
+                : __('notifications.target_connection_http_error');
         } catch (\Throwable $exception) {
             $latency = (int) round((hrtime(true) - $started) / 1_000_000);
             $this->targetConnectionResult = [
@@ -345,7 +345,7 @@ class Index extends Component
                 'latency_ms' => $latency,
                 'error' => $exception->getMessage(),
             ];
-            $this->errorMessage = 'Target connection check failed.';
+            $this->errorMessage = __('notifications.target_connection_failed');
         }
 
         $this->audit('upstream_target.connection_checked', 'upstream_target', $target->id, [
@@ -364,7 +364,7 @@ class Index extends Component
         $target->delete();
 
         $this->audit('upstream_target.deleted', 'upstream_target', $targetId, ['url' => $url]);
-        $this->feedbackMessage = 'Upstream target removed.';
+        $this->feedbackMessage = __('notifications.target_removed');
     }
 
     public function render(): View

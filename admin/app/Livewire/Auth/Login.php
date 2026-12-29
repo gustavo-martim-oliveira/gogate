@@ -13,7 +13,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::guest')]
-#[Title('Sign In — GoGate Control Plane')]
+#[Title('GoGate')]
 class Login extends Component
 {
     public function mount(InstallationManager $installation): void
@@ -40,7 +40,7 @@ class Login extends Component
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
             throw ValidationException::withMessages([
-                'email' => "Too many login attempts. Please try again in {$seconds} seconds.",
+                'email' => __('authentication.too_many_attempts', ['seconds' => $seconds]),
             ]);
         }
 
@@ -48,7 +48,7 @@ class Login extends Component
             RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
-                'email' => 'Invalid administrator credentials.',
+                'email' => __('authentication.invalid_credentials'),
             ]);
         }
 
@@ -57,7 +57,7 @@ class Login extends Component
         if (! $user || (! $user->is_admin && ! $user->hasAnyRole(['Super Admin', 'Administrator', 'Operator', 'Viewer']))) {
             Auth::logout();
             throw ValidationException::withMessages([
-                'email' => 'Administrator access is required.',
+                'email' => __('authentication.admin_required'),
             ]);
         }
         $user->forceFill(['last_login_at' => now()])->save();

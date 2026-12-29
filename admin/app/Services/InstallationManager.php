@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Installation;
-use App\Services\SchemaTableExists;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
@@ -90,6 +89,21 @@ class InstallationManager
         rename($temporary, $this->statePath);
     }
 
+    public function setLocale(string $locale): void
+    {
+        $state = $this->readState();
+        $state['locale'] = $locale;
+        $this->writeState($state);
+    }
+
+    public function readLocale(): string
+    {
+        $state = $this->readState();
+        $locale = (string) ($state['locale'] ?? '');
+
+        return in_array($locale, ['pt_BR', 'en', 'ru'], true) ? $locale : 'pt_BR';
+    }
+
     public function markStepCompleted(int|string $step): void
     {
         $state = $this->readState();
@@ -144,7 +158,7 @@ class InstallationManager
         $password = (string) ($database['password'] ?? '');
 
         if ($host === '' || $name === '' || $username === '' || $port < 1) {
-            return ['status' => 'error', 'message' => 'Preencha host, porta, banco e usuário.'];
+            return ['status' => 'error', 'message' => __('installer.postgres_failed')];
         }
 
         try {
@@ -159,9 +173,9 @@ class InstallationManager
             );
             $version = (string) $pdo->query('select version()')->fetchColumn();
 
-            return ['status' => 'ok', 'message' => 'Conexão estabelecida.', 'version' => $version];
+            return ['status' => 'ok', 'message' => __('installer.postgres_connected'), 'version' => $version];
         } catch (Throwable $exception) {
-            return ['status' => 'error', 'message' => 'Não foi possível conectar ao PostgreSQL. -> '.$exception->getMessage()];
+            return ['status' => 'error', 'message' => __('installer.postgres_failed').' -> '.$exception->getMessage()];
         }
     }
 
@@ -172,7 +186,7 @@ class InstallationManager
 
             return ['status' => 'ok', 'message' => 'Redis respondeu: '.$pong];
         } catch (Throwable) {
-            return ['status' => 'error', 'message' => 'Não foi possível conectar ao Redis.'];
+            return ['status' => 'error', 'message' => __('errors.communication_failed').' (Redis)'];
         }
     }
 
@@ -181,16 +195,16 @@ class InstallationManager
         $host = (string) config('broadcasting.connections.reverb.options.host');
         $port = (int) config('broadcasting.connections.reverb.options.port', 8081);
         if ($host === '' || $port < 1) {
-            return ['status' => 'warning', 'message' => 'Reverb não está configurado.', 'configured' => false];
+            return ['status' => 'warning', 'message' => 'Reverb', 'configured' => false];
         }
 
         $socket = @stream_socket_client("tcp://{$host}:{$port}", $errno, $error, 2);
         if (! is_resource($socket)) {
-            return ['status' => 'warning', 'message' => 'Reverb configurado, mas não operacional.', 'configured' => true];
+            return ['status' => 'warning', 'message' => 'Reverb', 'configured' => true];
         }
         fclose($socket);
 
-        return ['status' => 'ok', 'message' => 'Conexão TCP com Reverb estabelecida.', 'configured' => true];
+        return ['status' => 'ok', 'message' => 'Reverb OK', 'configured' => true];
     }
 
     public function testGateway(): array
@@ -202,9 +216,9 @@ class InstallationManager
                 return ['status' => 'ok', 'message' => 'Data Plane respondeu.', 'body' => $response->json()];
             }
 
-            return ['status' => 'warning', 'message' => 'Data Plane respondeu com HTTP '.$response->status()];
+            return ['status' => 'warning', 'message' => 'Gateway HTTP '.$response->status()];
         } catch (Throwable) {
-            return ['status' => 'warning', 'message' => 'Data Plane Go não está acessível neste momento.'];
+            return ['status' => 'warning', 'message' => __('errors.communication_failed').' (Gateway)'];
         }
     }
 
@@ -233,6 +247,8 @@ class InstallationManager
     public function finalize(array $summary = []): void
     {
         $this->ensureDirectory();
+        $state = $this->readState();
+        $summary['locale'] = (string) ($state['locale'] ?? 'pt_BR');
         $marker = [
             'status' => 'installed',
             'installed_at' => now()->toIso8601String(),

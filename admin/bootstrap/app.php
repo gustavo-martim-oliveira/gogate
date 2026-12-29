@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAdminUser;
 use App\Http\Middleware\EnsureNotInstalled;
+use App\Http\Middleware\ResolveLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->appendToGroup('web', ResolveLocale::class);
         $middleware->alias([
             'admin' => EnsureAdminUser::class,
             'not-installed' => EnsureNotInstalled::class,

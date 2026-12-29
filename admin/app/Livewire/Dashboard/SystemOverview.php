@@ -26,7 +26,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('GoGate — Control Plane Overview')]
+#[Title('GoGate')]
 class SystemOverview extends Component
 {
     use AuthorizesAdminActions;
