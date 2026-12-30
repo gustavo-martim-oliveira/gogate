@@ -1,0 +1,32 @@
+# Scripts Linux e Docker
+*.sh text eol=lf
+Dockerfile text eol=lf
+docker/** text eol=lf
+
+# Arquivos de configuração
+*.yml text eol=lf
+*.yaml text eol=lf
+*.conf text eol=lf
+*.ini text eol=lf
+
+# Arquivos Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Arquivos de código
+*.php text
+*.js text
+*.ts text
+*.json text
+*.css text
+*.html text
+*.md text
+
+# Arquivos binários
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
