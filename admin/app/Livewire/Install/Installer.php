@@ -85,7 +85,7 @@ class Installer extends Component
                 fn (string $step): string => (string) ((int) $step + 1),
                 $this->completed,
             )));
-            $requestedStep = min(8, $requestedStep + 1);
+            $requestedStep = min(8, $requestedStep);
         }
         app()->setLocale($this->locale);
         session()->put('gogate_locale', $this->locale);
@@ -446,7 +446,7 @@ class Installer extends Component
         }
     }
 
-    public function finalize(InstallationManager $installation): void
+    public function finalize(InstallationManager $installation)
     {
         $this->resetMessages();
         $required = ['1', '2', '3', '4', '5', '6', '7'];
@@ -488,8 +488,8 @@ class Installer extends Component
             'roles_permissions' => 'configured',
             'demo_mode' => $this->demoMode,
         ]);
-        $this->goToStep(8, $installation);
-        $this->feedbackMessage = __('installer.installed_success');
+        
+        return redirect('/');    
     }
 
     public function goToStep(int $step, InstallationManager $installation): void

@@ -11,6 +11,32 @@ mkdir -p storage/framework/cache/data \
 
 chown -R www-data:www-data storage bootstrap/cache
 
+if [ ! -f .env ]; then
+    echo "Environment file not found."
+
+    if [ -f .env.example ]; then
+        cp .env.example .env
+    else
+        echo ".env.example not found." >&2
+        exit 1
+    fi
+fi
+
+if ! grep -q '^APP_KEY=base64:' .env; then
+    echo "APP_KEY not configured. Generating Laravel key..."
+
+    php artisan key:generate --force --no-interaction
+
+    echo "APP_KEY successfully generated."
+fi
+
+# Remove the APP_KEY injected by Docker Compose.
+# Laravel will now load the generated key from the mounted .env file.
+unset APP_KEY
+
+# Ensure Laravel does not use stale cached configuration.
+php artisan config:clear --no-interaction
+
 database_config="/var/www/html/storage/app/gogate/database.json"
 if [ -f "$database_config" ]; then
     eval "$(php -r '
