@@ -1,6 +1,6 @@
 # GoGate Roadmap
 
-Versão atual: **0.7.0**
+Versão atual: **0.7.1**
 
 **GoGate — Open Source API Gateway & Load Balancer**
 
@@ -21,7 +21,7 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Docker Compose para os serviços da plataforma.
 - [x] **Concluído**: Serviço HTTP mock em Go para testes locais.
 - [x] **Concluído**: Instalador web inicial com estado persistente e bloqueio pós-instalação.
-- [ ] **Em andamento**: Inicialização Docker automática e documentação operacional da stack.
+- [x] **Concluído**: Inicialização Docker com criação manual de `.env`, migrations automáticas pós-instalação e documentação operacional completa da stack (`docker/README.md`).
 
 ## Fase 2 — Segurança e controle de tráfego
 

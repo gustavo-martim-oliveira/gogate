@@ -12,14 +12,9 @@ mkdir -p storage/framework/cache/data \
 chown -R www-data:www-data storage bootstrap/cache
 
 if [ ! -f .env ]; then
-    echo "Environment file not found."
-
-    if [ -f .env.example ]; then
-        cp .env.example .env
-    else
-        echo ".env.example not found." >&2
-        exit 1
-    fi
+    echo "ERROR: .env file not found (or mounted as a directory)." >&2
+    echo "Create .env manually on the host: cp .env.example .env" >&2
+    exit 1
 fi
 
 if ! grep -q '^APP_KEY=base64:' .env; then

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1] - 2027-01-01
+
+### Changed
+- Completed operational Docker stack documentation in `docker/README.md` (prerequisites, manual `.env` workflow, startup ordering, initial `/install` flow, volumes, stop/restart, upgrade, backup/recovery, logs, troubleshooting, and basic maintenance).
+
+### Fixed
+- Removed automatic `.env.example` → `.env` copy from `docker/admin/entrypoint.sh` so startup strictly enforces the manual `.env` creation workflow and fails with a clear error message if `.env` is missing or mounted as a directory.
+
 ## [0.7.0] - 2027-01-01
 
 ### Added
