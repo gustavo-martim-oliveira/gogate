@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'title' => 'Observabilidade e Integrações',
+    'description' => 'Configure integrações externas de métricas, traces e visualização (Prometheus, OpenTelemetry e Grafana).',
+    'prometheus_hint' => 'Coleta de métricas no formato oficial Prometheus exposition 0.0.4.',
+    'otel_hint' => 'Configuração de exportador OTLP para traces e logs estruturados.',
+    'grafana_hint' => 'Referência de painel Grafana usando Prometheus para métricas e Loki para logs.',
+    'enabled' => 'Integração habilitada',
+    'endpoint' => 'Endpoint',
+    'bearer_token' => 'Bearer Token (opcional)',
+    'api_key' => 'API Key (opcional)',
+    'secret_configured' => 'configurado',
+    'secret_placeholder' => 'Deixe em branco para manter o valor atual',
+    'protocol' => 'Protocolo',
+    'traces' => 'Exportar traces',
+    'logs' => 'Exportar logs',
+    'grafana_url' => 'URL do Grafana',
+    'test_connection' => 'Testar conectividade',
+    'not_tested' => 'Não testado',
+    'saved' => 'Configurações de integração salvas com sucesso.',
+    'endpoint_required' => 'Informe um endpoint antes de testar a conectividade.',
+    'test_success' => 'Conectividade validada com sucesso.',
+    'test_failed' => 'Falha ao testar conectividade: :error',
+];

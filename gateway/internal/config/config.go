@@ -22,6 +22,7 @@ type Config struct {
 	LogLevel                 string
 	ControlPlaneURL          string
 	ControlPlaneToken        string
+	MetricsToken             string
 	SyncInterval             time.Duration
 	RoutesFile               string
 	AllowPrivateUpstreams    bool
@@ -52,6 +53,7 @@ func Load() (Config, error) {
 		LogLevel:                 getEnv("GATEWAY_LOG_LEVEL", "info"),
 		ControlPlaneURL:          strings.TrimRight(getEnv("GATEWAY_CONTROL_PLANE_URL", "http://admin:8000"), "/"),
 		ControlPlaneToken:        os.Getenv("GATEWAY_INTERNAL_TOKEN"),
+		MetricsToken:             strings.TrimSpace(os.Getenv("GATEWAY_METRICS_TOKEN")),
 		SyncInterval:             30 * time.Second,
 		RoutesFile:               getEnv("GATEWAY_ROUTES_FILE", ""),
 		AllowPrivateUpstreams:    false,

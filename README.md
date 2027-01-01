@@ -1,7 +1,7 @@
 # GoGate — Open Source API Gateway & Load Balancer
 
 **Status:** EM DESENVOLVIMENTO
-**Versão:** 0.6.1
+**Versão:** 0.7.0
 
 O GoGate é uma solução open source para gerenciamento, proteção, roteamento e distribuição de tráfego entre APIs. O Data Plane é implementado em Go para processamento de baixa latência, enquanto o Laravel 13 + Livewire 4 forma o Control Plane administrativo.
 
@@ -10,6 +10,7 @@ O GoGate é uma solução open source para gerenciamento, proteção, roteamento
 - [Documentação do Gateway](./gateway/README.md)
 - [Documentação do Admin](./admin/README.md)
 - [Documentação Docker](./docker/README.md)
+- [Observabilidade, Slack, Backups e Exportações](./docs/OBSERVABILITY_BACKUP_EXPORTS.md)
 
 ## Arquitetura
 
@@ -64,6 +65,10 @@ O GoGate ainda não possui um arquivo LICENSE ou uma licença pública definida.
 - Métricas em `/metrics`.
 - Dashboard, histórico, auditoria, incidentes e broadcasting.
 - Usuários administrativos e ACL granular com Spatie Permissions (Livewire, Views Blade e Broadcast Channels).
+- Observabilidade externa: Prometheus exposition 0.0.4 aprimorado (histograma, status classes, conexões ativas, rate limit events e autenticação Bearer opcional via `GATEWAY_METRICS_TOKEN`) e painel de integrações (Prometheus, OpenTelemetry OTLP e Grafana).
+- Notificações Slack assíncronas via fila Laravel (`Go Gateway -> Laravel -> Queue -> Slack`), com webhook criptografado, anti-flood, deduplicação e retry.
+- Backups PostgreSQL com `pg_dump` assíncrono em 4 combinações (incluindo/excluindo Request Logs e Audit Logs preservando o schema) e download autenticado.
+- Exportação filtrada assíncrona em CSV/JSON (streaming via `cursor()`) para Request Logs, Audit Logs e Rotas com permissões granulares e auditoria.
 - Painéis somente leitura de Redis, PostgreSQL e Reverb.
 - Gateway Request Logs com filtros, indicadores, agregações e detalhes reais.
 - Métricas individuais por Target com totais, latência P50/P95/P99, timeouts, falhas de conexão e failovers.

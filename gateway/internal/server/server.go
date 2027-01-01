@@ -20,6 +20,7 @@ import (
 	"github.com/gustavo/gogate/gateway/internal/config"
 	"github.com/gustavo/gogate/gateway/internal/controlplane"
 	"github.com/gustavo/gogate/gateway/internal/health"
+	"github.com/gustavo/gogate/gateway/internal/observability"
 	"github.com/gustavo/gogate/gateway/internal/proxy"
 	"github.com/gustavo/gogate/gateway/internal/ratelimit"
 	"github.com/gustavo/gogate/gateway/internal/router"
@@ -52,11 +53,24 @@ type Server struct {
 	proxy          *proxy.Handler
 	maxBodyBytes   int64
 	ready          atomic.Bool
-	controlPlane   *controlplane.Syncer
-	rateLimiter    *ratelimit.Limiter
-	requestsTotal  atomic.Uint64
-	requestsFailed atomic.Uint64
+	controlPlane       *controlplane.Syncer
+	rateLimiter        *ratelimit.Limiter
+	eventSender        *observability.EventSender
+	metricsToken       string
+	requestsTotal      atomic.Uint64
+	requestsSuccess    atomic.Uint64
+	requestsFailed     atomic.Uint64
+	status2xx          atomic.Uint64
+	status3xx          atomic.Uint64
+	status4xx          atomic.Uint64
+	status5xx          atomic.Uint64
+	rateLimitEvents    atomic.Uint64
+	activeConnections  atomic.Int64
+	latencyBucketCount [10]atomic.Uint64
+	latencySumMs       atomic.Uint64
 }
+
+var latencyBucketBoundsMs = [10]int64{10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000}
 
 // New constructs a configured HTTP server with liveness/readiness endpoints and proxy routing.
 func New(cfg config.Config, logger *slog.Logger, rtr *router.Router, proxyHandler *proxy.Handler) *Server {
@@ -65,6 +79,8 @@ func New(cfg config.Config, logger *slog.Logger, rtr *router.Router, proxyHandle
 		router:       rtr,
 		proxy:        proxyHandler,
 		maxBodyBytes: cfg.MaxBodyBytes,
+		metricsToken: cfg.MetricsToken,
+		eventSender:  observability.NewEventSender(cfg.ControlPlaneURL, cfg.ControlPlaneToken, logger),
 	}
 	s.ready.Store(true)
 
@@ -140,23 +156,107 @@ func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) SetEventSender(sender *observability.EventSender) {
+	s.eventSender = sender
+}
+
+func (s *Server) authorizeMetrics(r *http.Request) bool {
+	if s.metricsToken == "" {
+		return true
+	}
+	auth := strings.TrimSpace(r.Header.Get("Authorization"))
+	if !strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+		return false
+	}
+	provided := strings.TrimSpace(auth[len("Bearer "):])
+	return subtle.ConstantTimeCompare([]byte(provided), []byte(s.metricsToken)) == 1
+}
+
 func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	if !s.authorizeMetrics(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{
+			"error": "unauthorized metrics access",
+			"code":  "metrics_unauthorized",
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	var body strings.Builder
+	total := s.requestsTotal.Load()
 	body.WriteString(
-		"# HELP gogate_requests_total Total HTTP requests handled by the gateway.\n" +
+		"# HELP gogate_gateway_up Whether the gateway process is up.\n" +
+			"# TYPE gogate_gateway_up gauge\n" +
+			"gogate_gateway_up 1\n" +
+			"# HELP gogate_active_connections Number of HTTP requests currently in flight.\n" +
+			"# TYPE gogate_active_connections gauge\n" +
+			"gogate_active_connections " + strconv.FormatInt(s.activeConnections.Load(), 10) + "\n" +
+			"# HELP gogate_requests_total Total HTTP requests handled by the gateway.\n" +
 			"# TYPE gogate_requests_total counter\n" +
-			"gogate_requests_total " + strconv.FormatUint(s.requestsTotal.Load(), 10) + "\n" +
+			"gogate_requests_total " + strconv.FormatUint(total, 10) + "\n" +
+			"# HELP gogate_requests_successful_total HTTP requests ending with status below 400.\n" +
+			"# TYPE gogate_requests_successful_total counter\n" +
+			"gogate_requests_successful_total " + strconv.FormatUint(s.requestsSuccess.Load(), 10) + "\n" +
 			"# HELP gogate_request_errors_total HTTP requests ending with status 400 or above.\n" +
 			"# TYPE gogate_request_errors_total counter\n" +
 			"gogate_request_errors_total " + strconv.FormatUint(s.requestsFailed.Load(), 10) + "\n" +
-			"# HELP gogate_gateway_up Whether the gateway process is up.\n" +
-			"# TYPE gogate_gateway_up gauge\n" +
-			"gogate_gateway_up 1\n",
+			"# HELP gogate_rate_limit_events_total Total requests rejected by rate limiting.\n" +
+			"# TYPE gogate_rate_limit_events_total counter\n" +
+			"gogate_rate_limit_events_total " + strconv.FormatUint(s.rateLimitEvents.Load(), 10) + "\n" +
+			"# HELP gogate_requests_by_status_class_total Total HTTP requests grouped by status class.\n" +
+			"# TYPE gogate_requests_by_status_class_total counter\n" +
+			"gogate_requests_by_status_class_total{class=\"2xx\"} " + strconv.FormatUint(s.status2xx.Load(), 10) + "\n" +
+			"gogate_requests_by_status_class_total{class=\"3xx\"} " + strconv.FormatUint(s.status3xx.Load(), 10) + "\n" +
+			"gogate_requests_by_status_class_total{class=\"4xx\"} " + strconv.FormatUint(s.status4xx.Load(), 10) + "\n" +
+			"gogate_requests_by_status_class_total{class=\"5xx\"} " + strconv.FormatUint(s.status5xx.Load(), 10) + "\n",
 	)
+
+	// Request latency histogram (cumulative buckets).
+	body.WriteString("# HELP gogate_request_duration_ms HTTP request duration in milliseconds.\n")
+	body.WriteString("# TYPE gogate_request_duration_ms histogram\n")
+	var cumulative uint64
+	for i, bound := range latencyBucketBoundsMs {
+		cumulative += s.latencyBucketCount[i].Load()
+		body.WriteString("gogate_request_duration_ms_bucket{le=\"" + strconv.FormatInt(bound, 10) + "\"} " + strconv.FormatUint(cumulative, 10) + "\n")
+	}
+	body.WriteString("gogate_request_duration_ms_bucket{le=\"+Inf\"} " + strconv.FormatUint(total, 10) + "\n")
+	body.WriteString("gogate_request_duration_ms_sum " + strconv.FormatUint(s.latencySumMs.Load(), 10) + "\n")
+	body.WriteString("gogate_request_duration_ms_count " + strconv.FormatUint(total, 10) + "\n")
 
 	targets := s.proxy.TargetMetricsSnapshot()
 	sort.Slice(targets, func(i, j int) bool { return targets[i].URL < targets[j].URL })
+	if len(targets) > 0 {
+		body.WriteString("# HELP gogate_target_requests_total Total requests received by target.\n")
+		body.WriteString("# TYPE gogate_target_requests_total counter\n")
+		body.WriteString("# HELP gogate_target_successful_requests_total Successful requests received by target.\n")
+		body.WriteString("# TYPE gogate_target_successful_requests_total counter\n")
+		body.WriteString("# HELP gogate_target_error_requests_total Failed requests received by target.\n")
+		body.WriteString("# TYPE gogate_target_error_requests_total counter\n")
+		body.WriteString("# HELP gogate_target_in_progress Requests currently in flight to target.\n")
+		body.WriteString("# TYPE gogate_target_in_progress gauge\n")
+		body.WriteString("# HELP gogate_target_timeouts_total Requests timing out against target.\n")
+		body.WriteString("# TYPE gogate_target_timeouts_total counter\n")
+		body.WriteString("# HELP gogate_target_connection_failures_total Connection failures against target.\n")
+		body.WriteString("# TYPE gogate_target_connection_failures_total counter\n")
+		body.WriteString("# HELP gogate_target_failover_attempts_total Failover attempts involving target.\n")
+		body.WriteString("# TYPE gogate_target_failover_attempts_total counter\n")
+		body.WriteString("# HELP gogate_target_latency_average_ms Average latency in milliseconds for target.\n")
+		body.WriteString("# TYPE gogate_target_latency_average_ms gauge\n")
+		body.WriteString("# HELP gogate_target_latency_minimum_ms Minimum latency in milliseconds for target.\n")
+		body.WriteString("# TYPE gogate_target_latency_minimum_ms gauge\n")
+		body.WriteString("# HELP gogate_target_latency_maximum_ms Maximum latency in milliseconds for target.\n")
+		body.WriteString("# TYPE gogate_target_latency_maximum_ms gauge\n")
+		body.WriteString("# HELP gogate_target_latency_p50_ms P50 latency in milliseconds for target.\n")
+		body.WriteString("# TYPE gogate_target_latency_p50_ms gauge\n")
+		body.WriteString("# HELP gogate_target_latency_p95_ms P95 latency in milliseconds for target.\n")
+		body.WriteString("# TYPE gogate_target_latency_p95_ms gauge\n")
+		body.WriteString("# HELP gogate_target_latency_p99_ms P99 latency in milliseconds for target.\n")
+		body.WriteString("# TYPE gogate_target_latency_p99_ms gauge\n")
+		body.WriteString("# HELP gogate_target_healthy Whether the target is currently healthy (1) or not (0).\n")
+		body.WriteString("# TYPE gogate_target_healthy gauge\n")
+		body.WriteString("# HELP gogate_target_circuit_open Whether the target circuit breaker is open (1) or not (0).\n")
+		body.WriteString("# TYPE gogate_target_circuit_open gauge\n")
+	}
 	for _, target := range targets {
 		label := `target=` + strconv.Quote(target.URL)
 		latencies := append([]int64(nil), target.LatencySamples...)
@@ -168,8 +268,6 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		if len(latencies) > 0 {
 			average /= int64(len(latencies))
 		}
-		body.WriteString("# HELP gogate_target_requests_total Total requests received by target.\n")
-		body.WriteString("# TYPE gogate_target_requests_total counter\n")
 		body.WriteString("gogate_target_requests_total{" + label + "} " + strconv.FormatUint(target.TotalRequests, 10) + "\n")
 		body.WriteString("gogate_target_successful_requests_total{" + label + "} " + strconv.FormatUint(target.SuccessfulRequests, 10) + "\n")
 		body.WriteString("gogate_target_error_requests_total{" + label + "} " + strconv.FormatUint(target.ErrorRequests, 10) + "\n")
@@ -452,14 +550,64 @@ func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 			statusCode:     http.StatusOK,
 		}
 
+		s.activeConnections.Add(1)
 		next.ServeHTTP(recorder, r)
+		s.activeConnections.Add(-1)
 
 		duration := time.Since(start)
+		durationMs := duration.Milliseconds()
 		s.requestsTotal.Add(1)
-		if recorder.statusCode >= http.StatusBadRequest {
+		s.latencySumMs.Add(uint64(max(0, durationMs)))
+		for i, bound := range latencyBucketBoundsMs {
+			if durationMs <= bound {
+				s.latencyBucketCount[i].Add(1)
+				break
+			}
+		}
+		switch {
+		case recorder.statusCode >= 200 && recorder.statusCode < 300:
+			s.status2xx.Add(1)
+			s.requestsSuccess.Add(1)
+		case recorder.statusCode >= 300 && recorder.statusCode < 400:
+			s.status3xx.Add(1)
+			s.requestsSuccess.Add(1)
+		case recorder.statusCode >= 400 && recorder.statusCode < 500:
+			s.status4xx.Add(1)
+			s.requestsFailed.Add(1)
+			if recorder.statusCode == http.StatusTooManyRequests {
+				s.rateLimitEvents.Add(1)
+			}
+		case recorder.statusCode >= 500:
+			s.status5xx.Add(1)
 			s.requestsFailed.Add(1)
 		}
 		requestID, _ := r.Context().Value(requestIDContextKey).(string)
+
+		if recorder.statusCode >= 500 && s.eventSender != nil {
+			s.eventSender.Emit(observability.OperationalEvent{
+				Type:        "gateway_internal_error",
+				Severity:    "critical",
+				RequestID:   requestID,
+				ServiceName: "gogate-gateway",
+				RoutePath:   r.URL.Path,
+				TargetID:    diagnostics.TargetID,
+				TargetURL:   diagnostics.TargetURL,
+				Attempts:    diagnostics.Attempts,
+				Error:       diagnostics.Error,
+			})
+		} else if diagnostics.FailoverExecuted && s.eventSender != nil {
+			s.eventSender.Emit(observability.OperationalEvent{
+				Type:        "failover_executed",
+				Severity:    "warning",
+				RequestID:   requestID,
+				ServiceName: "gogate-gateway",
+				RoutePath:   r.URL.Path,
+				TargetID:    diagnostics.TargetID,
+				TargetURL:   diagnostics.TargetURL,
+				Attempts:    diagnostics.Attempts,
+				Error:       diagnostics.Error,
+			})
+		}
 
 		s.logger.Info("http_request",
 			"request_id", requestID,

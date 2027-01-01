@@ -1,6 +1,6 @@
 # GoGate Roadmap
 
-Versão atual: **0.6.1**
+Versão atual: **0.7.0**
 
 **GoGate — Open Source API Gateway & Load Balancer**
 
@@ -80,6 +80,11 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Dashboard com filtros por período, Upstream, rota, Target e status HTTP.
 - [x] **Concluído**: Gráficos reais de tráfego, status HTTP e distribuição por Target.
 - [x] **Concluído**: Retenção configurável de logs e métricas agregadas.
+- [x] **Concluído**: Prometheus `/metrics` estendido (histograma de latência, classes HTTP, conexões ativas, rate limits e autenticação opcional).
+- [x] **Concluído**: Integração assíncrona com Slack (`Go -> Laravel -> Queue -> Slack`) com criptografia, anti-flood, deduplicação e retry.
+- [x] **Concluído**: Backups PostgreSQL (`pg_dump`) com seleção de logs preservando schema e download autorizado.
+- [x] **Concluído**: Exportação filtrada assíncrona em CSV/JSON para Request Logs, Audit Logs e Rotas.
+- [ ] **Em andamento**: Exportadores nativos OpenTelemetry (OTLP traces/logs) no Data Plane Go.
 - [ ] **Planejado**: Histórico visual completo de disponibilidade por Target.
 - [ ] **Planejado**: Taxa de erros e alertas configuráveis.
 - [ ] **Planejado**: Exportação e análise externa das métricas.

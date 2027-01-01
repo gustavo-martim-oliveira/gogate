@@ -44,6 +44,10 @@
                     ['route' => 'infra.reverb', 'label' => __('navigation.reverb'), 'permission' => 'reverb.view', 'section' => __('navigation.infrastructure')],
                     ['route' => 'users.index', 'label' => __('navigation.users'), 'permission' => 'users.view', 'section' => __('navigation.administration')],
                     ['route' => 'roles.index', 'label' => __('navigation.roles_permissions'), 'permission' => 'roles.view', 'section' => __('navigation.administration')],
+                    ['route' => 'integrations.index', 'label' => __('navigation.integrations'), 'permission' => 'integrations.manage', 'section' => __('navigation.operations')],
+                    ['route' => 'slack.index', 'label' => __('navigation.slack'), 'permission' => 'slack.manage', 'section' => __('navigation.operations')],
+                    ['route' => 'backups.index', 'label' => __('navigation.backups'), 'permissions' => ['backups.create', 'backups.download', 'backups.delete'], 'section' => __('navigation.operations')],
+                    ['route' => 'exports.index', 'label' => __('navigation.exports'), 'permissions' => ['exports.request_logs', 'exports.audit_logs', 'exports.routes'], 'section' => __('navigation.operations')],
                 ];
             @endphp
 
@@ -52,7 +56,12 @@
                     {{ __('navigation.control_plane') }}
                 </p>
                 @foreach ($navItems as $item)
-                    @continue(! auth()->user()?->can($item['permission']))
+                    @php
+                        $allowed = isset($item['permissions'])
+                            ? auth()->user()?->canAny($item['permissions'])
+                            : auth()->user()?->can($item['permission']);
+                    @endphp
+                    @continue(! $allowed)
                     @if (! isset($currentNavSection) || $currentNavSection !== $item['section'])
                         @php $currentNavSection = $item['section']; @endphp
                         <p class="mt-3 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $item['section'] }}</p>

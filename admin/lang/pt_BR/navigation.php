@@ -8,4 +8,6 @@ return [
     'reverb' => 'Reverb', 'users' => 'Usuários', 'roles_permissions' => 'Perfis e permissões',
     'gateway' => 'Gateway', 'observability' => 'Observabilidade', 'infrastructure' => 'Infraestrutura',
     'administration' => 'Administração', 'control_plane' => 'Control Plane', 'sign_out' => 'Sair',
+    'operations' => 'Operações', 'integrations' => 'Observabilidade e integrações',
+    'slack' => 'Notificações Slack', 'backups' => 'Backups', 'exports' => 'Exportações',
 ];

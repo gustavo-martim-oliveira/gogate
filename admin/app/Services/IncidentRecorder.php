@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Events\IncidentAlertEvent;
+use App\Jobs\SendSlackNotificationJob;
 use App\Models\GatewayRoute;
 use App\Models\Incident;
 use App\Models\IncidentEvent;
@@ -103,7 +104,17 @@ class IncidentRecorder
             $this->addEvent($incident, $payload, $requestID, $routeName, $eventID);
 
             if ($created && in_array($type, ['upstream_unavailable', 'failover_executed', 'no_healthy_destination', 'circuit_breaker_open'], true)) {
-                event(new IncidentAlertEvent($incident->fresh(), $type));
+                $fresh = $incident->fresh();
+                event(new IncidentAlertEvent($fresh, $type));
+                SendSlackNotificationJob::dispatch(array_merge($this->safeMetadata($payload), [
+                    'event_id' => $eventID,
+                    'type' => $type,
+                    'severity' => $severity,
+                    'incident_id' => $fresh?->id,
+                    'service_name' => $upstream?->name ?? 'gogate-gateway',
+                    'route_path' => $route?->path,
+                    'occurred_at' => now()->toIso8601String(),
+                ]));
             }
 
             return $incident;

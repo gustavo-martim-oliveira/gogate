@@ -11,6 +11,7 @@ RUN apk add --no-cache \
         icu-dev \
         libzip-dev \
         postgresql-dev \
+        postgresql-client \
         linux-headers \
         tzdata \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \

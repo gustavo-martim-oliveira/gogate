@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'title' => 'Наблюдаемость и интеграции',
+    'description' => 'Настройте внешние интеграции метрик, трассировки и визуализации (Prometheus, OpenTelemetry и Grafana).',
+    'prometheus_hint' => 'Сбор метрик в официальном формате Prometheus exposition 0.0.4.',
+    'otel_hint' => 'Конфигурация OTLP-экспортера для трассировок и структурированных логов.',
+    'grafana_hint' => 'Ссылка на Grafana с использованием Prometheus для метрик и Loki для логов.',
+    'enabled' => 'Интеграция включена',
+    'endpoint' => 'Endpoint',
+    'bearer_token' => 'Bearer Token (необязательно)',
+    'api_key' => 'API Key (необязательно)',
+    'secret_configured' => 'настроено',
+    'secret_placeholder' => 'Оставьте пустым, чтобы сохранить текущее значение',
+    'protocol' => 'Протокол',
+    'traces' => 'Экспортировать трассировки',
+    'logs' => 'Экспортировать логи',
+    'grafana_url' => 'URL Grafana',
+    'test_connection' => 'Проверить подключение',
+    'not_tested' => 'Не проверялось',
+    'saved' => 'Настройки интеграции успешно сохранены.',
+    'endpoint_required' => 'Укажите endpoint перед проверкой подключения.',
+    'test_success' => 'Подключение успешно проверено.',
+    'test_failed' => 'Ошибка проверки подключения: :error',
+];

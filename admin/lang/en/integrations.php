@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'title' => 'Observability & Integrations',
+    'description' => 'Configure external metrics, tracing, and visualization integrations (Prometheus, OpenTelemetry, and Grafana).',
+    'prometheus_hint' => 'Metrics scraping in official Prometheus exposition format 0.0.4.',
+    'otel_hint' => 'OTLP exporter configuration for distributed traces and structured logs.',
+    'grafana_hint' => 'Grafana dashboard reference using Prometheus for metrics and Loki for logs.',
+    'enabled' => 'Integration enabled',
+    'endpoint' => 'Endpoint',
+    'bearer_token' => 'Bearer Token (optional)',
+    'api_key' => 'API Key (optional)',
+    'secret_configured' => 'configured',
+    'secret_placeholder' => 'Leave blank to keep the current value',
+    'protocol' => 'Protocol',
+    'traces' => 'Export traces',
+    'logs' => 'Export logs',
+    'grafana_url' => 'Grafana URL',
+    'test_connection' => 'Test connectivity',
+    'not_tested' => 'Not tested',
+    'saved' => 'Integration settings saved successfully.',
+    'endpoint_required' => 'Provide an endpoint before testing connectivity.',
+    'test_success' => 'Connectivity validated successfully.',
+    'test_failed' => 'Connectivity test failed: :error',
+];

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0] - 2027-01-01
+
+### Added
+- Enhanced Go Gateway `/metrics` Prometheus exposition format (`0.0.4`) with `gogate_active_connections`, `gogate_requests_successful_total`, `gogate_rate_limit_events_total`, `gogate_requests_by_status_class_total`, `gogate_request_duration_ms` histogram, deduplicated `# HELP`/`# TYPE` headers, and optional Bearer token protection (`GATEWAY_METRICS_TOKEN`).
+- Non-blocking Go-to-Laravel operational event sender (`gateway/internal/observability/events.go`) and protected `POST /api/internal/gateway/events` endpoint.
+- Encrypted `integration_settings` table and Observability & Integrations UI (Prometheus, OpenTelemetry OTLP config, Grafana reference).
+- Slack notifications via Redis queue (`SlackNotifier`, `SendSlackNotificationJob`, `notification_deliveries` table, `/slack` UI) with encrypted webhook URL, severity/category filtering, flood protection, deduplication by `event_id`, and retries.
+- PostgreSQL `pg_dump` backup module (`database_backups`, `DatabaseBackupService`, `CreateDatabaseBackupJob`, `BackupDownloadController`, `/backups` UI) supporting all 4 combinations of Request Logs and Audit Logs inclusion while preserving table schemas via `--exclude-table-data`.
+- Streaming filtered data export module (`data_exports`, `DataExportService`, `GenerateDataExportJob`, `ExportDownloadController`, `/exports` UI) supporting CSV and JSON for Request Logs, Audit Logs, and Routes.
+- New Spatie permissions (`integrations.manage`, `slack.manage`, `backups.create`, `backups.download`, `backups.delete`, `exports.request_logs`, `exports.audit_logs`, `exports.routes`).
+- Full `pt_BR`, `en`, and `ru` translations for all new modules and navigation items.
+- Operational documentation in `docs/OBSERVABILITY_BACKUP_EXPORTS.md`.
+- Feature tests in `ObservabilitySlackBackupExportTest`.
+
+### Changed
+- Added `postgresql-client` to `docker/admin/Dockerfile` and `docker/reverb/Dockerfile` for `pg_dump`/`psql` availability.
+- Updated `IncidentRecorder` to also dispatch `SendSlackNotificationJob` on newly opened incidents.
+
 ## [0.6.1] - 2027-01-01
 
 ### Added

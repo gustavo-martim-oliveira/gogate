@@ -29,6 +29,9 @@ class DatabaseSeeder extends Seeder
             'redis.view', 'database.view', 'reverb.view',
             'audit_logs.view', 'settings.manage',
             'gateway_requests.view',
+            'integrations.manage', 'slack.manage',
+            'backups.create', 'backups.download', 'backups.delete',
+            'exports.request_logs', 'exports.audit_logs', 'exports.routes',
         ];
 
         foreach ($permissions as $permission) {
@@ -45,6 +48,8 @@ class DatabaseSeeder extends Seeder
             'api_clients.manage', 'api_keys.manage', 'rate_limits.manage',
             'incidents.view', 'incidents.manage', 'redis.view', 'database.view',
             'reverb.view', 'audit_logs.view', 'gateway_requests.view',
+            'integrations.manage', 'slack.manage',
+            'exports.request_logs', 'exports.routes',
         ]);
 
         $operator = Role::findOrCreate('Operator', 'web');
