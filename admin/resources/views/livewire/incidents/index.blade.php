@@ -101,6 +101,7 @@
                 <button wire:click="closeDetails" class="text-slate-400 hover:text-white">{{ __('common.close') }}</button>
             </div>
 
+            @can('incidents.manage')
             <div class="mt-5 flex gap-2">
                 @if ($selectedIncident->status !== 'INVESTIGATING')
                     <button wire:click="investigate({{ $selectedIncident->id }})" class="rounded border border-amber-500/30 px-3 py-1.5 text-xs text-amber-300">{{ __('incidents.investigate') }}</button>
@@ -109,6 +110,7 @@
                     <button wire:click="resolve({{ $selectedIncident->id }})" class="rounded border border-emerald-500/30 px-3 py-1.5 text-xs text-emerald-300">{{ __('incidents.resolve') }}</button>
                 @endif
             </div>
+            @endcan
 
             <div class="mt-5 space-y-2">
                 @foreach ($selectedIncident->events as $event)

@@ -34,7 +34,7 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_keys.manage');
     }
 
     public function updatingFilterClientId(): void
@@ -44,7 +44,7 @@ class Index extends Component
 
     public function createKey(ApiKeyGenerator $generator): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_keys.manage');
         $this->feedbackMessage = null;
         $this->generatedPlainKey = null;
 
@@ -87,7 +87,7 @@ class Index extends Component
 
     public function toggleActive(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_keys.manage');
         $key = ApiKey::query()->findOrFail($id);
         $key->update(['is_active' => ! $key->is_active]);
         $this->audit('api_key.toggled', 'api_key', $key->id, ['is_active' => $key->is_active]);
@@ -95,13 +95,13 @@ class Index extends Component
 
     public function confirmDelete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_keys.manage');
         $this->confirmingDeleteId = $id;
     }
 
     public function delete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_keys.manage');
         $key = ApiKey::query()->findOrFail($id);
         $name = $key->name;
         $key->delete();
@@ -113,6 +113,8 @@ class Index extends Component
 
     public function render(): View
     {
+        $this->authorizePermission('api_keys.manage');
+
         $keys = ApiKey::query()
             ->with('client:id,name,is_active')
             ->when($this->filterClientId !== '', fn ($q) => $q->where('api_client_id', (int) $this->filterClientId))

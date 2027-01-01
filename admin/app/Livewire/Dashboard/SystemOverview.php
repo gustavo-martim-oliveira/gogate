@@ -43,24 +43,24 @@ class SystemOverview extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('dashboard.view');
     }
 
     #[On('gogate-operation')]
     public function refreshForOperation(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('dashboard.view');
     }
 
     #[On('gogate-incident-alert')]
     public function refreshForIncident(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('dashboard.view');
     }
 
     public function clearFilters(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('dashboard.view');
         $this->upstreamFilter = '';
         $this->routeFilter = '';
         $this->targetFilter = '';
@@ -73,6 +73,8 @@ class SystemOverview extends Component
         ReverbMonitor $reverbMonitor,
         GatewayRequestLogAnalytics $requestLogAnalytics,
     ): View {
+        $this->authorizePermission('dashboard.view');
+
         $minutes = match ($this->period) {
             '15m' => 15,
             '1h' => 60,

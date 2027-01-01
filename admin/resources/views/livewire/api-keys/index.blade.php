@@ -24,6 +24,7 @@
         </div>
     @endif
 
+    @can('api_keys.manage')
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 class="mb-4 text-sm font-semibold text-white">{{ __('api_keys.issue') }}</h2>
 
@@ -62,6 +63,7 @@
             </div>
         </form>
     </div>
+    @endcan
 
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -103,6 +105,7 @@
                                     </span>
                                 </td>
                                 <td class="py-3 text-right">
+                                    @can('api_keys.manage')
                                     <div class="inline-flex items-center gap-2">
                                         <button wire:click="toggleActive({{ $apiKey->id }})" class="text-slate-400 hover:text-white">
                                             {{ $apiKey->is_active ? __('common.revoke') : __('common.activate') }}
@@ -117,6 +120,7 @@
                                             </button>
                                         @endif
                                     </div>
+                                    @endcan
                                 </td>
                             </tr>
                         @endforeach

@@ -37,7 +37,7 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('incidents.view');
     }
 
     public function updatingUpstreamFilter(): void
@@ -77,7 +77,7 @@ class Index extends Component
 
     public function showDetails(int $incidentId): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('incidents.view');
         $this->selectedIncidentId = $incidentId;
     }
 
@@ -88,13 +88,13 @@ class Index extends Component
 
     public function investigate(int $incidentId): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('incidents.manage');
         Incident::query()->whereKey($incidentId)->update(['status' => 'INVESTIGATING']);
     }
 
     public function resolve(int $incidentId): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('incidents.manage');
         $incident = Incident::query()->findOrFail($incidentId);
         $incident->update([
             'status' => 'RESOLVED',
@@ -106,12 +106,14 @@ class Index extends Component
     #[On('gogate-incident-alert')]
     public function refreshIncidents(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('incidents.view');
         $this->resetPage();
     }
 
     public function render(): View
     {
+        $this->authorizePermission('incidents.view');
+
         $incidents = Incident::query()
             ->with(['upstream:id,name', 'target:id,url', 'route:id,name,path'])
             ->when($this->upstreamFilter !== '', fn ($q) => $q->whereHas('upstream', fn ($q) => $q->where('name', 'like', '%'.$this->upstreamFilter.'%')))

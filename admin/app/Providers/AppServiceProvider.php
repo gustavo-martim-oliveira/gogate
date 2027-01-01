@@ -22,7 +22,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::before(function (User $user, string $ability): ?bool {
-            if ($user->is_admin || $user->hasRole('Super Admin')) {
+            if ($user->hasRole('Super Admin')) {
+                return true;
+            }
+
+            // Preserve full access only for legacy/bootstrap admin users without an assigned role.
+            if ($user->is_admin && ! $user->roles()->exists()) {
                 return true;
             }
 
@@ -30,6 +35,6 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::define('access-admin', fn (User $user): bool => (bool) $user->is_admin
-            || $user->hasRole(['Super Admin', 'Administrator', 'Operator', 'Viewer']));
+            || $user->roles()->exists());
     }
 }

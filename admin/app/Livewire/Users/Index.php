@@ -40,12 +40,12 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('users.view');
     }
 
     public function save(): void
     {
-        $this->authorizePermission('users.create', 'users.update');
+        $this->authorizePermission($this->editingId ? 'users.update' : 'users.create');
         $this->resetMessages();
 
         $validated = $this->validate([
@@ -138,16 +138,6 @@ class Index extends Component
                 ->paginate(10),
             'roles' => Role::query()->orderBy('name')->get(),
         ]);
-    }
-
-    private function authorizePermission(string ...$permissions): void
-    {
-        foreach ($permissions as $permission) {
-            if (Auth::user()?->can($permission)) {
-                return;
-            }
-        }
-        abort(403);
     }
 
     private function resetMessages(): void

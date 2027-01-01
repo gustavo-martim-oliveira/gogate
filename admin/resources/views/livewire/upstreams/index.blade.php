@@ -21,6 +21,7 @@
         </div>
     @endif
 
+    @can('upstreams.manage')
     <div class="grid gap-6 xl:grid-cols-2">
         <!-- Upstream Form -->
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
@@ -213,6 +214,7 @@
             </form>
         </div>
     @endif
+    @endcan
 
     <!-- Upstreams List -->
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
@@ -243,6 +245,7 @@
                                 @endif
                             </div>
 
+                            @can('upstreams.manage')
                             <div class="flex flex-wrap items-center gap-2 text-xs">
                                 <button wire:click="selectForTargets({{ $upstream->id }})" class="rounded border border-slate-700 px-2.5 py-1 text-slate-300 hover:bg-slate-800">
                                     + {{ __('common.target') }}
@@ -263,6 +266,7 @@
                                     </button>
                                 @endif
                             </div>
+                            @endcan
                         </div>
 
                         <div class="mt-3 border-t border-slate-800/80 pt-3">
@@ -284,6 +288,7 @@
                                                 @if ($target->last_error)
                                                     <span title="{{ $target->last_error }}" class="max-w-40 truncate text-rose-300">{{ $target->last_error }}</span>
                                                 @endif
+                                                @can('upstreams.manage')
                                                 <button wire:click="checkTargetConnection({{ $target->id }})" class="text-cyan-300 hover:text-cyan-200">
                                                     {{ __('common.check') }}
                                                 </button>
@@ -296,6 +301,7 @@
                                                 <button wire:click="deleteTarget({{ $target->id }})" class="text-rose-400 hover:text-rose-300">
                                                     {{ __('common.remove') }}
                                                 </button>
+                                                @endcan
                                             </div>
                                         </div>
                                     @endforeach

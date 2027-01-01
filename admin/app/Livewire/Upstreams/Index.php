@@ -72,18 +72,18 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.view');
     }
 
     #[On('gogate-incident-alert')]
     public function refreshTargetHealth(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.view');
     }
 
     public function saveUpstream(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $validated = $this->validate([
@@ -123,7 +123,7 @@ class Index extends Component
 
     public function editUpstream(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $upstream = Upstream::query()->findOrFail($id);
@@ -142,7 +142,7 @@ class Index extends Component
 
     public function toggleUpstreamActive(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $upstream = Upstream::query()->findOrFail($id);
@@ -152,13 +152,13 @@ class Index extends Component
 
     public function confirmDelete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->confirmingDeleteId = $id;
     }
 
     public function deleteUpstream(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $upstream = Upstream::query()->withCount('routes')->findOrFail($id);
@@ -178,13 +178,13 @@ class Index extends Component
 
     public function selectForTargets(int $upstreamId): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->targetUpstreamId = $upstreamId;
     }
 
     public function addTarget(UpstreamUrlValidator $validator): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $validated = $this->validate([
@@ -227,7 +227,7 @@ class Index extends Component
 
     public function toggleTargetActive(int $targetId): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $target = UpstreamTarget::query()->findOrFail($targetId);
@@ -242,7 +242,7 @@ class Index extends Component
 
     public function editTarget(int $targetId): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $target = UpstreamTarget::query()->findOrFail($targetId);
@@ -266,7 +266,7 @@ class Index extends Component
 
     public function updateTarget(UpstreamUrlValidator $validator): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $validated = $this->validate([
@@ -310,7 +310,7 @@ class Index extends Component
 
     public function checkTargetConnection(int $targetId, UpstreamUrlValidator $validator): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $target = UpstreamTarget::query()->findOrFail($targetId);
@@ -356,7 +356,7 @@ class Index extends Component
 
     public function deleteTarget(int $targetId): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('upstreams.manage');
         $this->resetMessages();
 
         $target = UpstreamTarget::query()->findOrFail($targetId);
@@ -369,6 +369,8 @@ class Index extends Component
 
     public function render(): View
     {
+        $this->authorizePermission('upstreams.view');
+
         return view('livewire.upstreams.index', [
             'upstreams' => Upstream::query()
                 ->with(['targets', 'routes:id,upstream_id'])

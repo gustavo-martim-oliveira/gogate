@@ -13,6 +13,25 @@ trait AuthorizesAdminActions
         Gate::authorize('access-admin');
     }
 
+    protected function authorizePermission(string $permission): void
+    {
+        $this->authorizeAdmin();
+        Gate::authorize($permission);
+    }
+
+    protected function authorizeAnyPermission(string ...$permissions): void
+    {
+        $this->authorizeAdmin();
+
+        foreach ($permissions as $permission) {
+            if (Gate::allows($permission)) {
+                return;
+            }
+        }
+
+        abort(403);
+    }
+
     /**
      * @param  array<string, mixed>  $metadata
      */

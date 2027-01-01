@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.1] - 2027-01-01
+
+### Added
+- Shared `authorizePermission` and `authorizeAnyPermission` helpers in `AuthorizesAdminActions` trait for consistent Livewire ACL enforcement.
+- Regression test in `AclInfrastructureTest` verifying that a `Viewer` user with `is_admin = true` remains restricted to read-only permissions.
+
+### Changed
+- Enforced Spatie permissions directly inside Livewire actions (`mount`, `render`, and mutations) across Dashboard, Routes, Upstreams/Targets, API Clients, API Keys, Rate Limits, Incidents, Audit Logs, and Users.
+- Wrapped administrative forms and action buttons in Blade views with `@can` directives matching each module's permissions.
+- Updated `gogate.incidents` broadcast channel authorization to check `incidents.manage` permission instead of hardcoded role names.
+- Updated `access-admin` gate and login check to support custom roles via `$user->roles()->exists()`.
+
+### Fixed
+- Fixed critical ACL bypass where `Gate::before` granted full access to any user with `is_admin = true` even when assigned a restricted role like `Viewer`. Full-access bypass now applies only to `Super Admin` or legacy/bootstrap admin users with no assigned role.
+- Fixed `Users/Index::save()` to require `users.update` when editing and `users.create` when creating, instead of accepting either permission for both operations.
+- Fixed `Users/Index::mount()` to require `users.view`.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

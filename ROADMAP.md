@@ -1,6 +1,6 @@
 # GoGate Roadmap
 
-Versão atual: **0.6.0**
+Versão atual: **0.6.1**
 
 **GoGate — Open Source API Gateway & Load Balancer**
 
@@ -32,6 +32,7 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: API Key via `X-API-Key` ou `Authorization: Bearer`.
 - [x] **Concluído**: Rate Limiting distribuído Redis.
 - [x] **Concluído**: Logs de auditoria administrativos.
+- [x] **Concluído**: ACL granular com Spatie Permissions em rotas, Livewire, Blade e canais de broadcasting (incluindo correção do bypass `is_admin` para roles restritas).
 - [x] **Concluído**: Proteção contra SSRF e validação de DNS no proxy.
 - [x] **Concluído**: Controle de métodos HTTP por rota.
 - [x] **Concluído**: Identificação do API Client autenticado no contexto interno do Go.

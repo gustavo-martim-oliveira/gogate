@@ -48,7 +48,7 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('routes.view');
     }
 
     public function updatingSearch(): void
@@ -58,7 +58,7 @@ class Index extends Component
 
     public function save(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('routes.manage');
         $this->feedbackMessage = null;
 
         $this->path = '/'.ltrim(trim($this->path), '/');
@@ -107,7 +107,7 @@ class Index extends Component
 
     public function edit(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('routes.manage');
         $this->feedbackMessage = null;
 
         $route = GatewayRoute::query()->findOrFail($id);
@@ -129,7 +129,7 @@ class Index extends Component
 
     public function toggleActive(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('routes.manage');
         $route = GatewayRoute::query()->findOrFail($id);
         $route->update(['is_active' => ! $route->is_active]);
         $this->audit('route.toggled', 'gateway_route', $route->id, ['is_active' => $route->is_active]);
@@ -137,13 +137,13 @@ class Index extends Component
 
     public function confirmDelete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('routes.manage');
         $this->confirmingDeleteId = $id;
     }
 
     public function delete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('routes.manage');
         $route = GatewayRoute::query()->findOrFail($id);
         $name = $route->name;
         $route->delete();
@@ -155,6 +155,8 @@ class Index extends Component
 
     public function render(): View
     {
+        $this->authorizePermission('routes.view');
+
         $routes = GatewayRoute::query()
             ->with(['upstream:id,name,require_api_key', 'rateLimitPolicy:id,name,max_requests,window_seconds'])
             ->when($this->search !== '', function ($query): void {

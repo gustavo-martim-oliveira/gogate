@@ -5,6 +5,7 @@
         </div>
     @endif
 
+    @can('routes.manage')
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 class="mb-4 text-sm font-semibold text-white">
             {{ $editingId ? __('routes.edit') : __('routes.new') }}
@@ -108,6 +109,7 @@
             </div>
         </form>
     </div>
+    @endcan
 
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -130,7 +132,9 @@
                             <th class="py-2 pr-4">{{ __('routes.authentication') }}</th>
                             <th class="py-2 pr-4">Rate Limit</th>
                             <th class="py-2 pr-4">{{ __('common.status') }}</th>
-                            <th class="py-2 text-right">{{ __('common.actions') }}</th>
+                            @can('routes.manage')
+                                <th class="py-2 text-right">{{ __('common.actions') }}</th>
+                            @endcan
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-800/60">
@@ -163,6 +167,7 @@
                                         {{ $route->is_active ? __('common.active') : __('common.inactive') }}
                                     </span>
                                 </td>
+                                @can('routes.manage')
                                 <td class="py-3 text-right">
                                     <div class="inline-flex items-center gap-2">
                                         <button wire:click="toggleActive({{ $route->id }})" class="text-slate-400 hover:text-white">
@@ -182,6 +187,7 @@
                                         @endif
                                     </div>
                                 </td>
+                                @endcan
                             </tr>
                         @endforeach
                     </tbody>

@@ -5,6 +5,7 @@
         </div>
     @endif
 
+    @can('rate_limits.manage')
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 class="mb-4 text-sm font-semibold text-white">
             {{ $editingId ? __('rate_limits.edit') : __('rate_limits.new') }}
@@ -53,6 +54,7 @@
             </div>
         </form>
     </div>
+    @endcan
 
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 class="mb-4 text-sm font-semibold text-white">{{ __('rate_limits.title') }}</h2>
@@ -83,6 +85,7 @@
                                     </span>
                                 </td>
                                 <td class="py-3 text-right">
+                                    @can('rate_limits.manage')
                                     <div class="inline-flex items-center gap-2">
                                         <button wire:click="toggleActive({{ $policy->id }})" class="text-slate-400 hover:text-white">
                                             {{ $policy->is_active ? __('common.disable') : __('common.enable') }}
@@ -100,6 +103,7 @@
                                             </button>
                                         @endif
                                     </div>
+                                    @endcan
                                 </td>
                             </tr>
                         @endforeach

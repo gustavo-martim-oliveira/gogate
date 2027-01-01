@@ -5,6 +5,7 @@
         </div>
     @endif
 
+    @can('api_clients.manage')
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 class="mb-4 text-sm font-semibold text-white">
             {{ $editingId ? __('api_clients.edit') : __('api_clients.new') }}
@@ -46,6 +47,7 @@
             </div>
         </form>
     </div>
+    @endcan
 
     <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <h2 class="mb-4 text-sm font-semibold text-white">{{ __('api_clients.title') }}</h2>
@@ -76,6 +78,7 @@
                                     </span>
                                 </td>
                                 <td class="py-3 text-right">
+                                    @can('api_clients.manage')
                                     <div class="inline-flex items-center gap-2">
                                         <button wire:click="toggleActive({{ $client->id }})" class="text-slate-400 hover:text-white">
                                             {{ $client->is_active ? __('common.disable') : __('common.enable') }}
@@ -93,6 +96,7 @@
                                             </button>
                                         @endif
                                     </div>
+                                    @endcan
                                 </td>
                             </tr>
                         @endforeach

@@ -31,12 +31,12 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_clients.manage');
     }
 
     public function save(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_clients.manage');
         $this->feedbackMessage = null;
 
         $validated = $this->validate([
@@ -69,7 +69,7 @@ class Index extends Component
 
     public function edit(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_clients.manage');
         $client = ApiClient::query()->findOrFail($id);
         $this->editingId = $client->id;
         $this->name = $client->name;
@@ -84,7 +84,7 @@ class Index extends Component
 
     public function toggleActive(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_clients.manage');
         $client = ApiClient::query()->findOrFail($id);
         $client->update(['is_active' => ! $client->is_active]);
         $this->audit('client.toggled', 'api_client', $client->id, ['is_active' => $client->is_active]);
@@ -92,13 +92,13 @@ class Index extends Component
 
     public function confirmDelete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_clients.manage');
         $this->confirmingDeleteId = $id;
     }
 
     public function delete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('api_clients.manage');
         $client = ApiClient::query()->findOrFail($id);
         $name = $client->name;
         $client->delete();
@@ -110,6 +110,8 @@ class Index extends Component
 
     public function render(): View
     {
+        $this->authorizePermission('api_clients.manage');
+
         return view('livewire.clients.index', [
             'clients' => ApiClient::query()
                 ->withCount('apiKeys')

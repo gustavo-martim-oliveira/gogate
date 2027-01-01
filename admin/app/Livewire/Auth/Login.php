@@ -54,7 +54,7 @@ class Login extends Component
 
         RateLimiter::clear($throttleKey);
         $user = Auth::user();
-        if (! $user || (! $user->is_admin && ! $user->hasAnyRole(['Super Admin', 'Administrator', 'Operator', 'Viewer']))) {
+        if (! $user || (! $user->is_admin && ! $user->roles()->exists())) {
             Auth::logout();
             throw ValidationException::withMessages([
                 'email' => __('authentication.admin_required'),

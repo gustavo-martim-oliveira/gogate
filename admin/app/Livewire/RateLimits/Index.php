@@ -33,12 +33,12 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('rate_limits.manage');
     }
 
     public function save(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('rate_limits.manage');
         $this->feedbackMessage = null;
 
         $validated = $this->validate([
@@ -74,7 +74,7 @@ class Index extends Component
 
     public function edit(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('rate_limits.manage');
         $policy = RateLimitPolicy::query()->findOrFail($id);
         $this->editingId = $policy->id;
         $this->name = $policy->name;
@@ -90,7 +90,7 @@ class Index extends Component
 
     public function toggleActive(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('rate_limits.manage');
         $policy = RateLimitPolicy::query()->findOrFail($id);
         $policy->update(['is_active' => ! $policy->is_active]);
         $this->audit('rate_limit.toggled', 'rate_limit_policy', $policy->id, ['is_active' => $policy->is_active]);
@@ -98,13 +98,13 @@ class Index extends Component
 
     public function confirmDelete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('rate_limits.manage');
         $this->confirmingDeleteId = $id;
     }
 
     public function delete(int $id): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('rate_limits.manage');
         $policy = RateLimitPolicy::query()->findOrFail($id);
         $name = $policy->name;
         $policy->delete();
@@ -116,6 +116,8 @@ class Index extends Component
 
     public function render(): View
     {
+        $this->authorizePermission('rate_limits.manage');
+
         return view('livewire.rate-limits.index', [
             'policies' => RateLimitPolicy::query()
                 ->withCount('routes')

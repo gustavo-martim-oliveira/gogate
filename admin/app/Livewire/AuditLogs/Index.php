@@ -22,7 +22,7 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizePermission('audit_logs.view');
     }
 
     public function updatingResourceFilter(): void
@@ -37,6 +37,8 @@ class Index extends Component
 
     public function render(): View
     {
+        $this->authorizePermission('audit_logs.view');
+
         $logs = AuditLog::query()
             ->with('user:id,name,email')
             ->when($this->resourceFilter !== '', fn ($q) => $q->where('resource_type', $this->resourceFilter))
