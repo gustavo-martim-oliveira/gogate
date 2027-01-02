@@ -34,7 +34,7 @@ return [
         ],
         'gradual' => [
             'label' => 'Постепенный',
-            'description' => 'Возвращает Target после серии успешных проверок и окна стабилизации.',
+            'description' => 'Ожидает серию успешных проверок и период стабилизации перед возвращением Target.',
         ],
         'manual' => [
             'label' => 'Ручной',
@@ -42,6 +42,7 @@ return [
         ],
     ],
     'reintegrate' => 'Вернуть в строй',
+    'confirm_reintegrate' => 'Вернуть этот Target в работу? Перед подтверждением убедитесь, что сервис восстановлен.',
     'target_reintegrated' => 'Target вручную возвращён в состояние HEALTHY.',
     'trusted_proxies_title' => 'Доверенные прокси (привязка по IP)',
     'trusted_proxies_description' => 'Задаёт доверенные IP/CIDR для безопасного извлечения X-Forwarded-For / X-Real-IP в IP Hash и Consistent Hash.',

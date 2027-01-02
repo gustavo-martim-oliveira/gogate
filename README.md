@@ -58,10 +58,11 @@ O GoGate ainda não possui um arquivo LICENSE ou uma licença pública definida.
 - Rate limiting distribuído com Redis.
 - Proteção SSRF e controle de métodos.
 - Múltiplos targets, pesos e prioridades.
-- Gerenciamento individual de targets, incluindo ativação, edição e verificação manual de conexão.
+- Gerenciamento individual de targets, incluindo ativação, edição, verificação manual de conexão e reintegração administrativa no modo Manual.
+- Configuração de estratégia de Failback por Upstream (Immediate, Gradual e Manual) e configuração global de Trusted Proxies no painel administrativo.
 - Rate Limiting individual por target, cumulativo com a política da rota.
 - Seleção ponderada por Round Robin e failover.
-- Health Checks, Circuit Breaker e estados de recuperação.
+- Health Checks, Circuit Breaker e estados de recuperação. A estratégia atualmente chamada Gradual aguarda sucessos consecutivos e estabilização; o aumento progressivo real da participação do Target no tráfego ainda está pendente.
 - Request ID e logs estruturados.
 - Métricas em `/metrics`.
 - Dashboard, histórico, auditoria, incidentes e broadcasting.
@@ -86,6 +87,8 @@ O GoGate ainda não possui um arquivo LICENSE ou uma licença pública definida.
 - Estratégias adicionais de load balancing.
 - Métricas detalhadas por API consumer.
 - Testes de carga externos com evidências.
+- Reintegração gradual real (ramp-up progressivo de tráfego).
+- Seleção opcional de API Keys específicas por Upstream/rota; quando nenhuma chave específica for selecionada, a regra desejada é aceitar todas as chaves válidas e ativas.
 
 Consulte [ROADMAP.md](./ROADMAP.md) para o estado detalhado das fases.
 

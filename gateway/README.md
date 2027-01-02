@@ -1,6 +1,6 @@
 # GoGate Gateway — Data Plane
 
-Versão: **0.6.0**
+Versão: **0.9.0**
 
 O Gateway é o Data Plane do GoGate, implementado em Go com `net/http`, `httputil.ReverseProxy`, snapshots atomicos e Redis.
 

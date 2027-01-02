@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'version' => '0.8.0',
+    'version' => '0.9.0',
     'locale' => env('APP_LOCALE', 'pt_BR'),
     'target_metrics_retention_days' => (int) env('GOGATE_TARGET_METRICS_RETENTION_DAYS', 30),
     'client_metrics_retention_days' => (int) env('GOGATE_CLIENT_METRICS_RETENTION_DAYS', 30),

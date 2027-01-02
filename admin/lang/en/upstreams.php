@@ -34,7 +34,7 @@ return [
         ],
         'gradual' => [
             'label' => 'Gradual',
-            'description' => 'Reintegrates after consecutive successes and stabilization window.',
+            'description' => 'Waits for consecutive successful checks and the stabilization window before reintegrating the Target.',
         ],
         'manual' => [
             'label' => 'Manual',
@@ -42,6 +42,7 @@ return [
         ],
     ],
     'reintegrate' => 'Reintegrate',
+    'confirm_reintegrate' => 'Reintegrate this Target? Make sure the service is healthy before confirming.',
     'target_reintegrated' => 'Target manually reintegrated as HEALTHY.',
     'trusted_proxies_title' => 'Trusted Proxies (IP Affinity)',
     'trusted_proxies_description' => 'Defines trusted proxy IPs/CIDRs for safe X-Forwarded-For / X-Real-IP extraction in IP Hash and Consistent Hash.',

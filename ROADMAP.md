@@ -39,6 +39,7 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Permissões granulares por API Client.
 - [x] **Concluído**: Métricas de consumo por cliente.
 - [x] **Concluído**: Políticas avançadas de acesso por método, path e ambiente.
+- [ ] **Pendente de completude**: Seleção opcional de API Keys específicas por Upstream/rota; sem seleção, a regra deve aceitar todas as chaves válidas e ativas.
 
 ## Fase 3 — Load Balancing e disponibilidade
 
@@ -57,10 +58,13 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Circuit Breaker com estados CLOSED, OPEN, HALF_OPEN.
 - [x] **Concluído**: Failover entre targets healthy.
 - [x] **Concluído**: Estados HEALTHY, UNHEALTHY e RECOVERING.
-- [x] **Concluído**: Recuperação gradual com sucessos consecutivos.
+- [x] **Concluído**: Estabilização de Targets recuperados por sucessos consecutivos e janela de recuperação.
+- [ ] **Pendente de implementação**: Reintegração gradual real, com aumento progressivo da participação/peso do Target recuperado no tráfego.
 - [x] **Concluído**: Bloqueio de retry em métodos não idempotentes, salvo configuração ou `Idempotency-Key`.
-- [x] **Concluído**: Afinidade confiável atrás de proxies configuráveis (trusted proxies para X-Forwarded-For/X-Real-IP).
-- [x] **Concluído**: Estratégias explícitas de failback (Immediate, Gradual, Manual).
+- [x] **Concluído**: Afinidade confiável atrás de proxies configuráveis (trusted proxies para X-Forwarded-For/X-Real-IP), incluindo configuração visual no Admin.
+- [x] **Concluído**: Seleção e persistência administrativa das estratégias Immediate, Gradual e Manual, com propagação ao Gateway.
+- [x] **Concluído**: Ação administrativa de reintegração explícita para o modo Manual.
+- [ ] **Pendente de validação**: Testes end-to-end das três estratégias; o modo Gradual ainda precisa de ramp-up real de tráfego.
 - [x] **Concluído**: Métricas individuais por target com requisições, sucesso, erro, latência, timeouts, falhas de conexão e failovers.
 
 
@@ -93,7 +97,7 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 
 - [x] **Concluído**: Testes unitários adicionais para métricas, Health Check, Circuit Breaker e snapshots.
 - [x] **Concluído**: Testes de concorrência e Race Detector em componentes sensíveis do Go.
-- [ ] **Planejado**: Testes de integração isolados do Docker.
+- [ ] **Planejado**: Testes de integração isolados do Docker, incluindo propagação de failback e trusted proxies.
 - [ ] **Planejado**: Testes de carga com evidência de throughput, CPU, memória e Redis.
 - [ ] **Planejado**: Guia completo de desenvolvimento.
 - [ ] **Planejado**: Guia de contribuição.

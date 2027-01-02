@@ -57,6 +57,21 @@
                 </div>
 
                 <div>
+                    <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('upstreams.failback_strategy') }}</label>
+                    <select wire:model="failbackStrategy"
+                            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        @foreach ($failbackStrategies as $strategy)
+                            <option value="{{ $strategy->value }}">{{ $strategy->label() }}</option>
+                        @endforeach
+                    </select>
+                    @php($selectedFailbackStrategy = \App\Enums\FailbackStrategy::tryFrom($failbackStrategy))
+                    @if ($selectedFailbackStrategy)
+                        <p class="mt-1 text-[11px] text-slate-500">{{ $selectedFailbackStrategy->description() }}</p>
+                    @endif
+                    @error('failbackStrategy') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
                     <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('upstreams.description') }}</label>
                     <input type="text" wire:model="description" placeholder="Optional service notes"
                            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none">
@@ -147,6 +162,29 @@
                 </button>
             </form>
         </div>
+    </div>
+
+    <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
+        <div class="mb-4">
+            <h2 class="text-sm font-semibold text-white">{{ __('upstreams.trusted_proxies_title') }}</h2>
+            <p class="mt-1 text-xs text-slate-400">{{ __('upstreams.trusted_proxies_description') }}</p>
+        </div>
+        <form wire:submit="saveTrustedProxies" class="space-y-3">
+            <label class="flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" wire:model="trustedProxiesEnabled" class="rounded border-slate-700 bg-slate-950 text-cyan-500">
+                <span>{{ __('upstreams.trusted_proxies_enabled') }}</span>
+            </label>
+            <div>
+                <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('upstreams.trusted_proxies_cidrs') }}</label>
+                <textarea wire:model="trustedProxiesCidrs" rows="4" placeholder="10.0.0.0/8&#10;192.168.1.10"
+                          class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"></textarea>
+                <p class="mt-1 text-[11px] text-slate-500">{{ __('upstreams.trusted_proxies_hint') }}</p>
+                @error('trustedProxiesCidrs') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+            </div>
+            <button type="submit" class="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400">
+                {{ __('common.save') }}
+            </button>
+        </form>
     </div>
 
     @if ($editingTargetId)
@@ -289,6 +327,13 @@
                                                     <span title="{{ $target->last_error }}" class="max-w-40 truncate text-rose-300">{{ $target->last_error }}</span>
                                                 @endif
                                                 @can('upstreams.manage')
+                                                @if ($upstream->failback_strategy?->value === 'manual' && $target->health_state === 'RECOVERING')
+                                                    <button wire:click="reintegrateTarget({{ $target->id }})"
+                                                            wire:confirm="{{ __('upstreams.confirm_reintegrate') }}"
+                                                            class="text-amber-300 hover:text-amber-200">
+                                                        {{ __('upstreams.reintegrate') }}
+                                                    </button>
+                                                @endif
                                                 <button wire:click="checkTargetConnection({{ $target->id }})" class="text-cyan-300 hover:text-cyan-200">
                                                     {{ __('common.check') }}
                                                 </button>

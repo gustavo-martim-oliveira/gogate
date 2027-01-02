@@ -34,7 +34,7 @@ return [
         ],
         'gradual' => [
             'label' => 'Gradual',
-            'description' => 'Reintegra após sucessos consecutivos e tempo de estabilização.',
+            'description' => 'Aguarda verificações bem-sucedidas consecutivas e o período de estabilização antes de reintegrar o Target.',
         ],
         'manual' => [
             'label' => 'Manual',
@@ -42,6 +42,7 @@ return [
         ],
     ],
     'reintegrate' => 'Reintegrar',
+    'confirm_reintegrate' => 'Confirma a reintegração deste Target? Verifique se o serviço já está saudável.',
     'target_reintegrated' => 'Target reintegrado manualmente como HEALTHY.',
     'trusted_proxies_title' => 'Proxies Confiáveis (Afinidade de IP)',
     'trusted_proxies_description' => 'Define IPs/CIDRs confiáveis para extração segura de X-Forwarded-For / X-Real-IP em IP Hash e Consistent Hash.',

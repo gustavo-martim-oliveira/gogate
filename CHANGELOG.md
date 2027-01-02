@@ -8,6 +8,19 @@
 
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Visible Failback strategy selector in the Upstream create/edit form, with localized descriptions in pt_BR, en and ru.
+- Manual Target reintegration action in the Upstream Target list when the Upstream uses the Manual strategy.
+- Trusted Proxies configuration panel in the Upstreams administration screen, including CIDR/IP validation feedback and localized labels.
+- Feature tests covering Failback UI persistence, Manual reintegration visibility and Trusted Proxies settings persistence.
+
+### Changed
+- Clarified the Gradual failback description: the current Gateway behavior waits for consecutive successful checks and a stabilization window; it does not yet progressively ramp traffic. True gradual traffic reintegration remains pending.
+- Updated ROADMAP.md to distinguish implemented configuration plumbing from incomplete gradual traffic ramp-up and outstanding API Key scoping.
+
+
 ## [0.8.0] - 2027-01-01
 
 ### Added

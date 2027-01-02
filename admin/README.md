@@ -1,6 +1,6 @@
 # GoGate Admin — Control Plane
 
-Versão: **0.6.0**
+Versão: **0.9.0**
 
 O Admin é o Control Plane do GoGate, implementado com Laravel 13, Livewire 4, PostgreSQL, Redis e Laravel Reverb.
 
