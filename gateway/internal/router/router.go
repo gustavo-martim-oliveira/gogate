@@ -14,7 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/gustavo/gogate/gateway/internal/health"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/health"
 )
 
 var (

@@ -8,14 +8,14 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/gustavo/gogate/gateway/internal/config"
-	"github.com/gustavo/gogate/gateway/internal/controlplane"
-	"github.com/gustavo/gogate/gateway/internal/health"
-	"github.com/gustavo/gogate/gateway/internal/observability"
-	"github.com/gustavo/gogate/gateway/internal/proxy"
-	"github.com/gustavo/gogate/gateway/internal/ratelimit"
-	"github.com/gustavo/gogate/gateway/internal/router"
-	"github.com/gustavo/gogate/gateway/internal/server"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/config"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/controlplane"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/health"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/observability"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/proxy"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/ratelimit"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/router"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/server"
 )
 
 func main() {

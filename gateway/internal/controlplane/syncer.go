@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gustavo/gogate/gateway/internal/router"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/router"
 )
 
 const maxConfigBodyBytes = 16 << 20 // 16 MiB

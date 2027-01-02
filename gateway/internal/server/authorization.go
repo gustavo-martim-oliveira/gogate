@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gustavo/gogate/gateway/internal/controlplane"
-	"github.com/gustavo/gogate/gateway/internal/router"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/controlplane"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/router"
 )
 
 type authorizationError struct {

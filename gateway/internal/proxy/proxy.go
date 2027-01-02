@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gustavo/gogate/gateway/internal/health"
-	"github.com/gustavo/gogate/gateway/internal/router"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/health"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/router"
 )
 
 // Options configures the reverse proxy transport and timeout behavior.

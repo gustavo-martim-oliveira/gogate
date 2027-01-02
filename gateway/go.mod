@@ -1,4 +1,4 @@
-module github.com/gustavo/gogate/gateway
+module github.com/gustavo-martim-oliveira/gogate/gateway
 
 go 1.22
 

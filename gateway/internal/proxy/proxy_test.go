@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gustavo/gogate/gateway/internal/observability"
-	"github.com/gustavo/gogate/gateway/internal/router"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/observability"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/router"
 )
 
 func TestReverseProxyPreservesMethodQueryBodyHeadersAndStatus(t *testing.T) {

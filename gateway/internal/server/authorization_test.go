@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gustavo/gogate/gateway/internal/controlplane"
-	"github.com/gustavo/gogate/gateway/internal/observability"
-	"github.com/gustavo/gogate/gateway/internal/proxy"
-	"github.com/gustavo/gogate/gateway/internal/router"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/controlplane"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/observability"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/proxy"
+	"github.com/gustavo-martim-oliveira/gogate/gateway/internal/router"
 )
 
 const authorizationTestKey = "gg_authorization-key"
