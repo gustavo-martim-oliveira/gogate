@@ -1,4 +1,4 @@
-GoGate Roadmap
+# GoGate Roadmap
 
 Versão atual: **0.9.0**
 
@@ -7,6 +7,14 @@ Versão atual: **0.9.0**
 Uma solução open source para gerenciamento, proteção, roteamento e distribuição de tráfego entre APIs, utilizando Golang no Data Plane e Laravel no Control Plane.
 
 Estados: **Concluído**, **Em andamento** e **Planejado**.
+
+## Prioridades máximas — Próximas implementações
+
+- [ ] **Prioridade crítica — Segurança do Failover e Retry por Idempotência**: Implementar uma política segura de repetição de requisições durante o failover, considerando os métodos HTTP e o risco de execução duplicada de operações. Métodos não idempotentes, especialmente POST e PATCH, não devem ser repetidos automaticamente após o início do envio da requisição, salvo quando houver uma configuração explícita ou mecanismo confiável de idempotência, como `Idempotency-Key`, com suporte à deduplicação no serviço de destino. Diferenciar falhas anteriores ao envio de falhas ocorridas após o envio e registrar as decisões de retry nos logs.
+
+- [ ] **Prioridade alta — Seleção de API Keys autorizadas por Upstream e rota**: Permitir selecionar quais API Keys, vinculadas aos API Clients cadastrados, estão autorizadas a acessar cada Upstream ou rota. A configuração deve ser opcional: quando a proteção por API Key estiver habilitada e nenhuma chave específica for selecionada, todas as API Keys válidas e ativas devem ser aceitas. Quando houver seleção, somente as chaves explicitamente autorizadas poderão acessar o recurso. Exibir no painel administrativo os clientes e as credenciais autorizadas, sem revelar os segredos completos.
+
+---
 
 ## Fase 1 — Fundação e arquitetura
 
