@@ -153,6 +153,9 @@
                     <div><dt class="text-xs text-slate-500">{{ __('common.upstream') }}</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->upstream?->name ?? '—' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">{{ __('common.target') }}</dt><dd class="mt-1 break-all font-mono text-sm text-white">{{ $selectedLog->target_url ?? '—' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">{{ __('gateway_logs.http_status') }}</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->response_status }}</dd></div>
+                    @if ($selectedLog->block_reason)
+                        <div><dt class="text-xs text-slate-500">{{ __('gateway_logs.block_reason') }}</dt><dd class="mt-1 text-sm text-amber-300">{{ $this->blockReasonLabel($selectedLog->block_reason) }}</dd></div>
+                    @endif
                     <div><dt class="text-xs text-slate-500">{{ __('common.latency') }}</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->response_time_ms }} ms</dd></div>
                     <div><dt class="text-xs text-slate-500">{{ __('common.attempts') }}</dt><dd class="mt-1 text-sm text-white">{{ $selectedLog->attempts }}</dd></div>
                     <div><dt class="text-xs text-slate-500">{{ __('common.failover') }}</dt><dd class="mt-1 text-sm {{ $selectedLog->failover_executed ? 'text-amber-300' : 'text-slate-300' }}">{{ $selectedLog->failover_executed ? __('common.yes') : __('common.no') }}</dd></div>

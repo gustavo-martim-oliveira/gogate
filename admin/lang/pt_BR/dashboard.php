@@ -28,4 +28,7 @@ return [
     'no_recent_incidents' => 'Nenhum incidente registrado.', 'recent_audits' => 'Eventos recentes de auditoria',
     'view_all' => 'Ver todos', 'no_audits' => 'Nenhuma ação administrativa registrada.',
     'api_keys_label' => 'API Keys',
+    'all_clients' => 'Todos os API Clients', 'blocked_requests' => 'bloqueadas',
+    'client_consumption' => 'Consumo por API Client', 'no_client_consumption' => 'Nenhum consumo autenticado registrado no período filtrado.',
+    'client_id' => 'ID do cliente', 'client_aggregated_history' => 'Histórico agregado por API Client',
 ];

@@ -1,7 +1,7 @@
 # GoGate — Open Source API Gateway & Load Balancer
 
 **Status:** EM DESENVOLVIMENTO
-**Versão:** 0.7.1
+**Versão:** 0.8.0
 
 O GoGate é uma solução open source para gerenciamento, proteção, roteamento e distribuição de tráfego entre APIs. O Data Plane é implementado em Go para processamento de baixa latência, enquanto o Laravel 13 + Livewire 4 forma o Control Plane administrativo.
 
@@ -11,6 +11,7 @@ O GoGate é uma solução open source para gerenciamento, proteção, roteamento
 - [Documentação do Admin](./admin/README.md)
 - [Documentação Docker](./docker/README.md)
 - [Observabilidade, Slack, Backups e Exportações](./docs/OBSERVABILITY_BACKUP_EXPORTS.md)
+- [Políticas de API Clients e Métricas de Consumo](./docs/SECURITY_CLIENT_POLICIES.md)
 
 ## Arquitetura
 
@@ -51,7 +52,7 @@ O GoGate ainda não possui um arquivo LICENSE ou uma licença pública definida.
 - Gateway HTTP e Reverse Proxy.
 - Roteamento dinâmico com rotas exatas, parâmetros nomeados e curingas `/*`.
 - Snapshots thread-safe atualizados periodicamente.
-- API Clients e API Keys com armazenamento por hash.
+- API Clients e API Keys com armazenamento por hash, políticas granulares de acesso (Upstreams, rotas, métodos HTTP, padrões de path com negação explícita e ambiente) e métricas individuais de consumo.
 - Proteção obrigatória por Upstream e por rota individual.
 - Headers `X-API-Key` e `Authorization: Bearer`.
 - Rate limiting distribuído com Redis.

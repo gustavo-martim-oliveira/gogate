@@ -22,7 +22,7 @@
 
                 <div>
                     <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('api_clients.description') }}</label>
-                    <input type="text" wire:model="description" placeholder="Optional client description"
+                    <input type="text" wire:model="description" placeholder="{{ __('api_clients.description_placeholder') }}"
                            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none">
                     @error('description') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
                 </div>
@@ -32,6 +32,49 @@
                 <input type="checkbox" wire:model="isActive" class="rounded border-slate-700 bg-slate-950 text-cyan-500">
                 <span>{{ __('api_clients.active') }}</span>
             </label>
+
+            <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                <div class="flex flex-col gap-1">
+                    <label class="flex items-center gap-2 text-xs font-medium text-slate-200">
+                        <input type="checkbox" wire:model.live="policyEnabled" class="rounded border-slate-700 bg-slate-950 text-cyan-500">
+                        <span>{{ __('api_clients.policy_enabled') }}</span>
+                    </label>
+                    <p class="text-[11px] text-slate-400">{{ __('api_clients.policy_description') }}</p>
+                </div>
+
+                @if ($policyEnabled)
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('api_clients.allowed_upstream_ids') }}</label>
+                            <input type="text" wire:model="allowedUpstreamIds" placeholder="1, 2"
+                                   class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none">
+                            @error('allowedUpstreamIds') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('api_clients.allowed_route_ids') }}</label>
+                            <input type="text" wire:model="allowedRouteIds" placeholder="10, 12"
+                                   class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none">
+                            @error('allowedRouteIds') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('api_clients.allowed_methods') }}</label>
+                        <input type="text" wire:model="allowedMethods" placeholder="GET, POST"
+                               class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none">
+                        @error('allowedMethods') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-300">{{ __('api_clients.allowed_paths') }}</label>
+                        <textarea wire:model="allowedPaths" rows="3" placeholder="/api/orders/{id}&#10;/api/orders/*"
+                                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"></textarea>
+                        <p class="mt-1 text-[11px] text-slate-500">{{ __('api_clients.path_pattern_hint') }}</p>
+                        @error('allowedPaths') <p class="mt-1 text-xs text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+                @endif
+            </div>
 
             <div class="flex items-center gap-3">
                 <button type="submit"
@@ -62,6 +105,7 @@
                             <th class="py-2 pr-4">{{ __('common.name') }}</th>
                             <th class="py-2 pr-4">{{ __('common.description') }}</th>
                             <th class="py-2 pr-4">{{ __('api_clients.api_keys') }}</th>
+                            <th class="py-2 pr-4">{{ __('api_clients.policy') }}</th>
                             <th class="py-2 pr-4">{{ __('common.status') }}</th>
                             <th class="py-2 text-right">{{ __('common.actions') }}</th>
                         </tr>
@@ -73,6 +117,17 @@
                                 <td class="py-3 pr-4 text-slate-400">{{ $client->description ?: '—' }}</td>
                                 <td class="py-3 pr-4 text-slate-300">{{ $client->api_keys_count }}</td>
                                 <td class="py-3 pr-4">
+                                    @if ($client->policy && $client->policy->is_active)
+                                        <span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                                            {{ __('api_clients.policy_active') }}
+                                        </span>
+                                    @else
+                                        <span class="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-400">
+                                            {{ __('api_clients.policy_unrestricted') }}
+                                        </span>
+                                    @endif
+                                </td>
+                                <td class="py-3 pr-4">
                                     <span class="rounded-full px-2 py-0.5 text-[11px] font-medium {{ $client->is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400' }}">
                                         {{ $client->is_active ? __('common.active') : __('common.inactive') }}
                                     </span>
@@ -80,6 +135,11 @@
                                 <td class="py-3 text-right">
                                     @can('api_clients.manage')
                                     <div class="inline-flex items-center gap-2">
+                                        @if ($client->policy)
+                                            <button wire:click="togglePolicy({{ $client->id }})" class="text-amber-300 hover:text-amber-200">
+                                                {{ $client->policy->is_active ? __('api_clients.policy_disable') : __('api_clients.policy_enable') }}
+                                            </button>
+                                        @endif
                                         <button wire:click="toggleActive({{ $client->id }})" class="text-slate-400 hover:text-white">
                                             {{ $client->is_active ? __('common.disable') : __('common.enable') }}
                                         </button>

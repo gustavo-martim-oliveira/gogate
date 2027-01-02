@@ -222,6 +222,117 @@ func TestBuildSnapshotPropagatesTargetRateLimitPolicy(t *testing.T) {
 	}
 }
 
+func TestBuildSnapshotCompilesClientPolicies(t *testing.T) {
+	upstreams := []int64{1}
+	routes := []int64{100}
+	methods := []string{"get", "POST"}
+	paths := []string{"/api/users/{id}", "/api/orders/*"}
+	remote := sampleRemoteConfig("client-policies", "http://service:8080")
+	remote.ClientPolicies = []RemoteClientPolicy{
+		{
+			APIClientID:        3,
+			IsActive:           true,
+			AllowedUpstreamIDs: &upstreams,
+			AllowedRouteIDs:    &routes,
+			AllowedMethods:     &methods,
+			AllowedPaths:       &paths,
+		},
+		{APIClientID: 4, IsActive: false},
+	}
+
+	snapshot, err := BuildSnapshot(remote)
+	if err != nil {
+		t.Fatalf("build snapshot: %v", err)
+	}
+	policy, ok := snapshot.ClientPolicies[3]
+	if !ok || !policy.IsActive {
+		t.Fatalf("expected active compiled policy for client 3, got %+v", policy)
+	}
+	if _, ok := policy.AllowedUpstreamIDs[1]; !ok {
+		t.Fatal("expected upstream 1 to be allowed")
+	}
+	if _, ok := policy.AllowedRouteIDs[100]; !ok {
+		t.Fatal("expected route 100 to be allowed")
+	}
+	if _, ok := policy.AllowedMethods["GET"]; !ok {
+		t.Fatal("expected GET method to be normalized to uppercase")
+	}
+	if len(policy.AllowedPathMatchers) != 2 || !policy.AllowedPathMatchers[0].Match("/api/users/42") {
+		t.Fatalf("unexpected compiled path matchers: %+v", policy.AllowedPathMatchers)
+	}
+	if _, ok := snapshot.ClientPolicies[4]; ok {
+		t.Fatal("inactive policy must not be loaded")
+	}
+}
+
+func TestBuildSnapshotRejectsInvalidClientPoliciesAndPreservesLastValidSnapshot(t *testing.T) {
+	config := sampleRemoteConfig("valid-client-policy", "http://service:8080")
+	var fail atomic.Bool
+	var current atomic.Value
+	current.Store(config)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fail.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(current.Load().(RemoteConfig))
+	}))
+	defer server.Close()
+
+	logger := observability.NewLogger("error", io.Discard)
+	rtr := router.New()
+	syncer := NewSyncer(server.URL, "secret", time.Second, rtr, logger)
+	if err := syncer.SyncOnce(context.Background()); err != nil {
+		t.Fatalf("initial sync: %v", err)
+	}
+
+	invalidMethods := []string{"GET", "UNKNOWN"}
+	invalidConfig := current.Load().(RemoteConfig)
+	invalidConfig.Version = "invalid-methods"
+	invalidConfig.ClientPolicies = []RemoteClientPolicy{{
+		APIClientID: 3, IsActive: true, AllowedMethods: &invalidMethods,
+	}}
+	current.Store(invalidConfig)
+	if err := syncer.SyncOnce(context.Background()); err == nil {
+		t.Fatal("expected invalid HTTP method to be rejected")
+	}
+	if got := syncer.CurrentSnapshot(); got == nil || got.Version != "valid-client-policy" {
+		t.Fatalf("invalid client policy must preserve last valid snapshot, got %+v", got)
+	}
+
+	invalidPaths := []string{"/api/*/items"}
+	invalidConfig = current.Load().(RemoteConfig)
+	invalidConfig.Version = "invalid-paths"
+	invalidConfig.ClientPolicies = []RemoteClientPolicy{{
+		APIClientID: 3, IsActive: true, AllowedPaths: &invalidPaths,
+	}}
+	current.Store(invalidConfig)
+	if err := syncer.SyncOnce(context.Background()); err == nil {
+		t.Fatal("expected invalid path pattern to be rejected")
+	}
+
+	duplicate := current.Load().(RemoteConfig)
+	duplicate.Version = "duplicate-policies"
+	duplicate.ClientPolicies = []RemoteClientPolicy{
+		{APIClientID: 3, IsActive: true},
+		{APIClientID: 3, IsActive: true},
+	}
+	current.Store(duplicate)
+	if err := syncer.SyncOnce(context.Background()); err == nil {
+		t.Fatal("expected duplicate client policies to be rejected")
+	}
+
+	fail.Store(true)
+	if err := syncer.SyncOnce(context.Background()); err == nil {
+		t.Fatal("expected control plane failure")
+	}
+	if got := syncer.CurrentSnapshot(); got == nil || got.Version != "valid-client-policy" {
+		t.Fatalf("sync failure must preserve last valid snapshot, got %+v", got)
+	}
+}
+
 func TestBuildSnapshotAppliesUpstreamAuthenticationPolicyAsMinimum(t *testing.T) {
 	remote := sampleRemoteConfig("auth-policies", "http://service:8080")
 	remote.Routes = []RemoteRoute{

@@ -237,6 +237,20 @@ class Index extends Component
         ];
     }
 
+    public function blockReasonLabel(?string $reason): ?string
+    {
+        if ($reason === null || trim($reason) === '') {
+            return null;
+        }
+
+        return match ($reason) {
+            'authorization_denied' => __('gateway_logs.block_reason_authorization_denied'),
+            'rate_limit_exceeded' => __('gateway_logs.block_reason_rate_limit_exceeded'),
+            'target_rate_limit_exceeded' => __('gateway_logs.block_reason_target_rate_limit_exceeded'),
+            default => __('gateway_logs.block_reason_blocked'),
+        };
+    }
+
     private function authorizePermission(): void
     {
         abort_unless(auth()->user()?->can('gateway_requests.view'), 403);

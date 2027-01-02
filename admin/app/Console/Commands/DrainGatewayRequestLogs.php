@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Events\GatewayOperationEvent;
 use App\Models\GatewayRequestLog;
+use App\Services\GatewayClientMetricsAggregator;
 use App\Services\GatewayTargetMetricsAggregator;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Redis;
@@ -16,8 +17,10 @@ class DrainGatewayRequestLogs extends Command
 
     protected $description = 'Drain gateway request summaries from Redis into the request log history';
 
-    public function handle(GatewayTargetMetricsAggregator $targetMetricsAggregator): int
-    {
+    public function handle(
+        GatewayTargetMetricsAggregator $targetMetricsAggregator,
+        GatewayClientMetricsAggregator $clientMetricsAggregator,
+    ): int {
         $limit = max(1, min(5000, (int) $this->option('limit')));
         $drained = 0;
 
@@ -61,6 +64,7 @@ class DrainGatewayRequestLogs extends Command
                     'method' => substr((string) ($payload['method'] ?? 'UNKNOWN'), 0, 10),
                     'path' => substr((string) ($payload['path'] ?? '/'), 0, 500),
                     'response_status' => (int) ($payload['response_status'] ?? 0),
+                    'block_reason' => $this->normalizeBlockReason($payload['block_reason'] ?? null),
                     'response_time_ms' => max(0, (int) ($payload['response_time_ms'] ?? 0)),
                     'attempts' => max(1, (int) ($payload['attempts'] ?? 1)),
                     'failover_executed' => (bool) ($payload['failover_executed'] ?? false),
@@ -82,12 +86,13 @@ class DrainGatewayRequestLogs extends Command
         }
 
         $aggregated = $targetMetricsAggregator->aggregate(now()->subHours(25), now());
+        $clientBuckets = $clientMetricsAggregator->aggregate(now()->subHours(25), now());
         $retentionDays = max(1, (int) config('gogate.request_log_retention_days', 30));
         GatewayRequestLog::query()
             ->where('created_at', '<', now()->subDays($retentionDays))
             ->delete();
 
-        $this->info("Drained {$drained} gateway request summaries; aggregated {$aggregated} target metric buckets.");
+        $this->info("Drained {$drained} gateway request summaries; aggregated {$aggregated} target metric buckets and {$clientBuckets} client metric buckets.");
 
         if ($drained > 0) {
             event(new GatewayOperationEvent(
@@ -99,6 +104,22 @@ class DrainGatewayRequestLogs extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    private function normalizeBlockReason(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+        $reason = strtolower(trim($value));
+        if ($reason === '') {
+            return null;
+        }
+        if (! preg_match('/^[a-z0-9_]{1,40}$/', $reason)) {
+            return 'blocked';
+        }
+
+        return $reason;
     }
 
     private function existingIntegerId(string $table, mixed $value): ?int

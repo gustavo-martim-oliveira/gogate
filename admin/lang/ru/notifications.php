@@ -24,6 +24,7 @@ return [
     'client_updated' => "API-клиент ':name' обновлён.",
     'client_created' => "API-клиент ':name' создан.",
     'client_deleted' => "API-клиент ':name' удалён.",
+    'client_policy_updated' => "Политика доступа API-клиента ':name' обновлена.",
     'api_key_generated' => "API-ключ ':name' создан. Скопируйте его сейчас; повторно он показан не будет.",
     'api_key_deleted' => "API-ключ ':name' удалён.",
     'policy_updated' => "Политика ':name' обновлена.",

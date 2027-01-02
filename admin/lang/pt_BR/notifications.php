@@ -24,6 +24,7 @@ return [
     'client_updated' => "API Client ':name' atualizado.",
     'client_created' => "API Client ':name' criado.",
     'client_deleted' => "API Client ':name' excluído.",
+    'client_policy_updated' => "Política de acesso do API Client ':name' atualizada.",
     'api_key_generated' => "API Key ':name' gerada. Copie agora; ela não será exibida novamente.",
     'api_key_deleted' => "API Key ':name' excluída.",
     'policy_updated' => "Política ':name' atualizada.",

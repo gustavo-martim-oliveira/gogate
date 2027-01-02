@@ -79,7 +79,7 @@
         </select>
     </div>
 
-    <div class="grid gap-3 md:grid-cols-5">
+    <div class="grid gap-3 md:grid-cols-6">
         <select wire:model.live="upstreamFilter" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
             <option value="">{{ __('dashboard.all_upstreams') }}</option>
             @foreach ($upstreamOptions as $upstream)
@@ -92,6 +92,12 @@
                 <option value="{{ $route->id }}">{{ $route->name }}</option>
             @endforeach
         </select>
+        <select wire:model.live="clientFilter" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+            <option value="">{{ __('dashboard.all_clients') }}</option>
+            @foreach ($clientOptions as $client)
+                <option value="{{ $client->id }}">{{ $client->name }}</option>
+            @endforeach
+        </select>
         <input wire:model.live.debounce.300ms="targetFilter" placeholder="{{ __('dashboard.target_url_placeholder') }}" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
         <input wire:model.live.debounce.300ms="statusFilter" type="number" min="100" max="599" placeholder="{{ __('dashboard.http_status_placeholder') }}" class="rounded-lg border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300">
         <button type="button" wire:click="clearFilters" class="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">{{ __('common.clear_filters') }}</button>
@@ -101,7 +107,7 @@
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">{{ __('dashboard.requests_period') }}</p><p class="mt-2 text-2xl font-semibold text-white">{{ $stats['recent_requests'] }}</p><p class="mt-1 text-xs text-slate-500">{{ $stats['requests_per_minute'] }} {{ __('dashboard.per_minute') }}</p></div>
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">{{ __('dashboard.success_errors') }}</p><p class="mt-2 text-2xl font-semibold text-emerald-300">{{ $stats['recent_successes'] }} <span class="text-sm text-slate-500">/ {{ $stats['recent_errors'] }}</span></p><p class="mt-1 text-xs text-rose-400">{{ $stats['error_rate'] }}% {{ __('dashboard.error_rate') }}</p></div>
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">{{ __('common.latency') }}</p><p class="mt-2 text-2xl font-semibold text-white">{{ $stats['average_latency_recent_ms'] }} ms</p><p class="mt-1 text-xs text-slate-500">P95 {{ $stats['p95_latency_ms'] ?? '—' }} ms · P99 {{ $stats['p99_latency_ms'] ?? '—' }}</p></div>
-        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">{{ __('dashboard.active_api_clients') }}</p><p class="mt-2 text-2xl font-semibold text-cyan-300">{{ $stats['clients'] }} {{ __('dashboard.clients') }}</p><p class="mt-1 text-xs text-slate-500">{{ $stats['api_keys'] }} {{ __('dashboard.api_keys_label') }}</p></div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5"><p class="text-xs uppercase text-slate-500">{{ __('dashboard.active_api_clients') }}</p><p class="mt-2 text-2xl font-semibold text-cyan-300">{{ $stats['clients'] }} {{ __('dashboard.clients') }}</p><p class="mt-1 text-xs text-slate-500">{{ $stats['api_keys'] }} {{ __('dashboard.api_keys_label') }} · {{ $stats['blocked_requests'] }} {{ __('dashboard.blocked_requests') }}</p></div>
     </div>
 
     <div class="grid gap-4 lg:grid-cols-2">
@@ -137,6 +143,84 @@
                 @endforeach
             @endif
         </div>
+    </div>
+
+    <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+        <h3 class="mb-4 text-sm font-semibold text-white">{{ __('dashboard.client_consumption') }}</h3>
+        @if (empty($clientConsumption))
+            <p class="text-sm text-slate-500">{{ __('dashboard.no_client_consumption') }}</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="border-b border-slate-800 text-slate-400">
+                        <tr>
+                            <th class="py-2 pr-4">{{ __('api_clients.name') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.client_id') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.requests') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.success_errors') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.blocked_requests') }}</th>
+                            <th class="py-2">{{ __('dashboard.average_latency') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">
+                        @foreach ($clientConsumption as $client)
+                            <tr>
+                                <td class="py-2.5 pr-4 font-medium text-white">{{ $client['client_name'] }}</td>
+                                <td class="py-2.5 pr-4 font-mono text-slate-500">#{{ $client['api_client_id'] }}</td>
+                                <td class="py-2.5 pr-4 text-white">{{ $client['total'] }}</td>
+                                <td class="py-2.5 pr-4 text-slate-300">{{ $client['successes'] }} / {{ $client['errors'] }}</td>
+                                <td class="py-2.5 pr-4 text-amber-300">
+                                    {{ $client['blocked_total'] }}
+                                    @if (($client['authorization_denied_total'] ?? 0) > 0)
+                                        <span class="block text-[10px] text-rose-300">{{ __('gateway_logs.block_reason_authorization_denied') }} ({{ $client['authorization_denied_total'] }})</span>
+                                    @endif
+                                    @if (($client['rate_limited_total'] ?? 0) > 0)
+                                        <span class="block text-[10px] text-amber-200">{{ __('gateway_logs.block_reason_rate_limit_exceeded') }} ({{ $client['rate_limited_total'] }})</span>
+                                    @endif
+                                </td>
+                                <td class="py-2.5 text-slate-300">{{ $client['average_latency_ms'] }} ms</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+
+    <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+        <h3 class="mb-4 text-sm font-semibold text-white">{{ __('dashboard.client_aggregated_history') }}</h3>
+        @if ($clientMetrics->isEmpty())
+            <p class="text-sm text-slate-500">{{ __('dashboard.no_client_consumption') }}</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="border-b border-slate-800 text-slate-400">
+                        <tr>
+                            <th class="py-2 pr-4">{{ __('dashboard.interval') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.client_id') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.requests') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.success_errors') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.blocked_requests') }}</th>
+                            <th class="py-2 pr-4">{{ __('dashboard.average_latency') }}</th>
+                            <th class="py-2">P95</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">
+                        @foreach ($clientMetrics as $metric)
+                            <tr>
+                                <td class="py-2.5 pr-4 text-slate-500">{{ $metric->bucket_at?->format('Y-m-d H:i') }}</td>
+                                <td class="py-2.5 pr-4 font-mono text-slate-500">#{{ $metric->api_client_id }}</td>
+                                <td class="py-2.5 pr-4 text-white">{{ $metric->requests_total }}</td>
+                                <td class="py-2.5 pr-4 text-slate-300">{{ $metric->successes }} / {{ $metric->errors }}</td>
+                                <td class="py-2.5 pr-4 text-amber-300">{{ $metric->blocked_total }}</td>
+                                <td class="py-2.5 pr-4 text-slate-300">{{ $metric->average_latency_ms }} ms</td>
+                                <td class="py-2.5 text-slate-300">{{ $metric->p95_latency_ms }} ms</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
     <div class="grid gap-4 lg:grid-cols-2">

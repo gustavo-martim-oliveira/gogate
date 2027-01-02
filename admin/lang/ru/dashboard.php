@@ -28,4 +28,7 @@ return [
     'no_recent_incidents' => 'Инциденты не зарегистрированы.', 'recent_audits' => 'Недавние события аудита',
     'view_all' => 'Показать все', 'no_audits' => 'Административные действия не зарегистрированы.',
     'api_keys_label' => 'API-ключи',
+    'all_clients' => 'Все API-клиенты', 'blocked_requests' => 'заблокировано',
+    'client_consumption' => 'Потребление по API-клиентам', 'no_client_consumption' => 'За отфильтрованный период нет записей об аутентифицированном потреблении.',
+    'client_id' => 'ID клиента', 'client_aggregated_history' => 'Сводная история по API-клиентам',
 ];

@@ -1,6 +1,6 @@
 # GoGate Roadmap
 
-Versão atual: **0.7.1**
+Versão atual: **0.8.0**
 
 **GoGate — Open Source API Gateway & Load Balancer**
 
@@ -36,9 +36,9 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Proteção contra SSRF e validação de DNS no proxy.
 - [x] **Concluído**: Controle de métodos HTTP por rota.
 - [x] **Concluído**: Identificação do API Client autenticado no contexto interno do Go.
-- [ ] **Planejado**: Permissões granulares por API Client.
-- [ ] **Planejado**: Métricas de consumo por cliente.
-- [ ] **Planejado**: Políticas avançadas de acesso por método, path e ambiente.
+- [x] **Concluído**: Permissões granulares por API Client.
+- [x] **Concluído**: Métricas de consumo por cliente.
+- [x] **Concluído**: Políticas avançadas de acesso por método, path e ambiente.
 
 ## Fase 3 — Load Balancing e disponibilidade
 

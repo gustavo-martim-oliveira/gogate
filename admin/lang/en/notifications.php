@@ -24,6 +24,7 @@ return [
     'client_updated' => "API Client ':name' updated.",
     'client_created' => "API Client ':name' created.",
     'client_deleted' => "API Client ':name' deleted.",
+    'client_policy_updated' => "Access policy for API Client ':name' updated.",
     'api_key_generated' => "API Key ':name' generated. Copy it now; it will not be shown again.",
     'api_key_deleted' => "API Key ':name' deleted.",
     'policy_updated' => "Policy ':name' updated.",

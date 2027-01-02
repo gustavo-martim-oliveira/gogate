@@ -197,6 +197,44 @@ class GatewayRequestLogAnalytics
         ])->all();
     }
 
+    /**
+     * Per-API-Client consumption aggregated by internal api_client_id only.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function clients(array $filters = []): array
+    {
+        $rows = $this->query($filters)
+            ->whereNotNull('gateway_request_logs.api_client_id')
+            ->join('api_clients', 'api_clients.id', '=', 'gateway_request_logs.api_client_id')
+            ->toBase()
+            ->selectRaw('api_clients.id as api_client_id')
+            ->selectRaw('api_clients.name as client_name')
+            ->selectRaw('count(*) as total')
+            ->selectRaw('sum(case when gateway_request_logs.response_status < 400 then 1 else 0 end) as successes')
+            ->selectRaw('sum(case when gateway_request_logs.response_status >= 400 then 1 else 0 end) as errors')
+            ->selectRaw("sum(case when coalesce(gateway_request_logs.block_reason, '') <> '' then 1 else 0 end) as blocked_total")
+            ->selectRaw("sum(case when gateway_request_logs.block_reason = 'authorization_denied' then 1 else 0 end) as authorization_denied_total")
+            ->selectRaw("sum(case when gateway_request_logs.block_reason in ('rate_limit_exceeded', 'target_rate_limit_exceeded') then 1 else 0 end) as rate_limited_total")
+            ->selectRaw('round(avg(gateway_request_logs.response_time_ms), 2) as average_latency_ms')
+            ->groupBy('api_clients.id', 'api_clients.name')
+            ->orderByDesc('total')
+            ->limit(20)
+            ->get();
+
+        return $rows->map(fn ($row) => [
+            'api_client_id' => (int) $row->api_client_id,
+            'client_name' => (string) $row->client_name,
+            'total' => (int) $row->total,
+            'successes' => (int) $row->successes,
+            'errors' => (int) $row->errors,
+            'blocked_total' => (int) $row->blocked_total,
+            'authorization_denied_total' => (int) $row->authorization_denied_total,
+            'rate_limited_total' => (int) $row->rate_limited_total,
+            'average_latency_ms' => (int) round((float) $row->average_latency_ms),
+        ])->all();
+    }
+
     private function percentileIndex(int $count, int $percentile): int
     {
         if ($count === 0) {

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'method',
     'path',
     'response_status',
+    'block_reason',
     'response_time_ms',
     'ip_address',
     'target_id',

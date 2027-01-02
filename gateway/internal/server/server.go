@@ -30,6 +30,19 @@ type contextKey string
 
 const requestIDContextKey contextKey = "request_id"
 const apiClientContextKey contextKey = "api_client"
+const blockReasonContextKey contextKey = "block_reason"
+
+// withBlockReason attaches a mutable block-reason slot used to classify denials in request logs.
+func withBlockReason(ctx context.Context) (context.Context, *string) {
+	reason := new(string)
+	return context.WithValue(ctx, blockReasonContextKey, reason), reason
+}
+
+func setBlockReason(r *http.Request, reason string) {
+	if slot, ok := r.Context().Value(blockReasonContextKey).(*string); ok && slot != nil {
+		*slot = reason
+	}
+}
 
 // APIClientIdentity identifies the API client authenticated for the current request.
 type APIClientIdentity struct {
@@ -64,8 +77,14 @@ type Server struct {
 	status3xx          atomic.Uint64
 	status4xx          atomic.Uint64
 	status5xx          atomic.Uint64
-	rateLimitEvents    atomic.Uint64
-	activeConnections  atomic.Int64
+	rateLimitEvents           atomic.Uint64
+	clientAuthenticatedTotal  atomic.Uint64
+	clientAuthorizationDenied atomic.Uint64
+	clientStatus2xx           atomic.Uint64
+	clientStatus3xx           atomic.Uint64
+	clientStatus4xx           atomic.Uint64
+	clientStatus5xx           atomic.Uint64
+	activeConnections         atomic.Int64
 	latencyBucketCount [10]atomic.Uint64
 	latencySumMs       atomic.Uint64
 }
@@ -203,6 +222,18 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 			"# HELP gogate_rate_limit_events_total Total requests rejected by rate limiting.\n" +
 			"# TYPE gogate_rate_limit_events_total counter\n" +
 			"gogate_rate_limit_events_total " + strconv.FormatUint(s.rateLimitEvents.Load(), 10) + "\n" +
+			"# HELP gogate_client_authenticated_requests_total Requests authenticated with an API client key.\n" +
+			"# TYPE gogate_client_authenticated_requests_total counter\n" +
+			"gogate_client_authenticated_requests_total " + strconv.FormatUint(s.clientAuthenticatedTotal.Load(), 10) + "\n" +
+			"# HELP gogate_client_authorization_denied_total Requests denied by API client access policies.\n" +
+			"# TYPE gogate_client_authorization_denied_total counter\n" +
+			"gogate_client_authorization_denied_total " + strconv.FormatUint(s.clientAuthorizationDenied.Load(), 10) + "\n" +
+			"# HELP gogate_client_requests_by_status_class_total Authenticated API client requests grouped by status class.\n" +
+			"# TYPE gogate_client_requests_by_status_class_total counter\n" +
+			"gogate_client_requests_by_status_class_total{class=\"2xx\"} " + strconv.FormatUint(s.clientStatus2xx.Load(), 10) + "\n" +
+			"gogate_client_requests_by_status_class_total{class=\"3xx\"} " + strconv.FormatUint(s.clientStatus3xx.Load(), 10) + "\n" +
+			"gogate_client_requests_by_status_class_total{class=\"4xx\"} " + strconv.FormatUint(s.clientStatus4xx.Load(), 10) + "\n" +
+			"gogate_client_requests_by_status_class_total{class=\"5xx\"} " + strconv.FormatUint(s.clientStatus5xx.Load(), 10) + "\n" +
 			"# HELP gogate_requests_by_status_class_total Total HTTP requests grouped by status class.\n" +
 			"# TYPE gogate_requests_by_status_class_total counter\n" +
 			"gogate_requests_by_status_class_total{class=\"2xx\"} " + strconv.FormatUint(s.status2xx.Load(), 10) + "\n" +
@@ -371,6 +402,22 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if _, authenticated := APIClientFromContext(r.Context()); authenticated {
+		s.clientAuthenticatedTotal.Add(1)
+		if authzErr := authorizeClient(match, r, snapshot); authzErr != nil {
+			if authzErr.statusCode == http.StatusForbidden {
+				setBlockReason(r, "authorization_denied")
+				s.clientAuthorizationDenied.Add(1)
+			}
+			writeJSON(w, authzErr.statusCode, map[string]string{
+				"error":      authzErr.message,
+				"code":       authzErr.code,
+				"request_id": requestID,
+			})
+			return
+		}
+	}
+
 	if snapshot != nil {
 		if match.Route.RateLimitPolicyID != "" && s.rateLimiter != nil {
 			policyID, parseErr := strconv.ParseInt(match.Route.RateLimitPolicyID, 10, 64)
@@ -397,6 +444,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 						w.Header().Set("X-RateLimit-Limit", strconv.Itoa(policy.MaxRequests))
 						w.Header().Set("X-RateLimit-Remaining", strconv.FormatInt(result.Remaining, 10))
 						if !result.Allowed {
+							setBlockReason(r, "rate_limit_exceeded")
 							w.Header().Set("Retry-After", strconv.FormatInt(int64(result.RetryAfter.Seconds()), 10))
 							writeJSON(w, http.StatusTooManyRequests, map[string]string{
 								"error":      "rate limit exceeded",
@@ -442,6 +490,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 								w.Header().Set("X-Target-RateLimit-Limit", strconv.Itoa(maxRequests))
 								w.Header().Set("X-Target-RateLimit-Remaining", strconv.FormatInt(result.Remaining, 10))
 								if !result.Allowed {
+									setBlockReason(r, "target_rate_limit_exceeded")
 									w.Header().Set("Retry-After", strconv.FormatInt(int64(result.RetryAfter.Seconds()), 10))
 									writeJSON(w, http.StatusTooManyRequests, map[string]string{
 										"error":      "target rate limit exceeded",
@@ -544,6 +593,7 @@ func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		diagnosticsContext, diagnostics := proxy.WithDiagnostics(r.Context())
+		diagnosticsContext, blockReason := withBlockReason(diagnosticsContext)
 		r = r.WithContext(diagnosticsContext)
 		recorder := &statusRecorder{
 			ResponseWriter: w,
@@ -580,6 +630,18 @@ func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 		case recorder.statusCode >= 500:
 			s.status5xx.Add(1)
 			s.requestsFailed.Add(1)
+		}
+		if _, authenticated := APIClientFromContext(r.Context()); authenticated {
+			switch {
+			case recorder.statusCode >= 200 && recorder.statusCode < 300:
+				s.clientStatus2xx.Add(1)
+			case recorder.statusCode >= 300 && recorder.statusCode < 400:
+				s.clientStatus3xx.Add(1)
+			case recorder.statusCode >= 400 && recorder.statusCode < 500:
+				s.clientStatus4xx.Add(1)
+			case recorder.statusCode >= 500:
+				s.clientStatus5xx.Add(1)
+			}
 		}
 		requestID, _ := r.Context().Value(requestIDContextKey).(string)
 
@@ -636,6 +698,7 @@ func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 				"method":            r.Method,
 				"path":              r.URL.Path,
 				"response_status":   recorder.statusCode,
+				"block_reason":      *blockReason,
 				"response_time_ms":  duration.Milliseconds(),
 				"target_id":         diagnostics.TargetID,
 				"target_url":        diagnostics.TargetURL,

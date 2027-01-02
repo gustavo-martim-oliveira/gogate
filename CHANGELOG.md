@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0] - 2027-01-01
+
+### Added
+- Granular per-API Client access policies (`api_client_policies` table, `ApiClientPolicy` model, `GatewayConfigBuilder` snapshot propagation, and Go `authorizeClient` enforcement) supporting allowed Upstreams, allowed Routes, allowed HTTP methods, and allowed path patterns (reusing `router.PathMatcher`).
+- Deterministic fail-closed policy evaluation precedence in Go (`route/method` > `API Key auth + upstream inheritance` > `ApiClientPolicy` > `Redis rate limiting`), preserving backward compatibility for clients without active policies.
+- Per-API Client consumption metrics in Go (`gogate_client_authenticated_requests_total`, `gogate_client_authorization_denied_total`, `gogate_client_requests_by_status_class_total`) and in Laravel (`gateway_client_metrics` table, `GatewayClientMetric` model, `GatewayClientMetricsAggregator`, `GatewayRequestLogAnalytics::clients()`, and Dashboard client filter/metrics).
+- `block_reason` tracking on `gateway_request_logs` and `DrainGatewayRequestLogs` (`authorization_denied`, `rate_limit_exceeded`, `target_rate_limit_exceeded`).
+- Complete `pt_BR`, `en`, and `ru` translations for API Client policies, block reasons, and client consumption metrics.
+- Automated Go (`path_matcher_test.go`, `authorization_test.go`, `syncer_test.go`) and Laravel (`ApiClientAuthorizationPolicyTest.php`, `GatewayClientMetricsTest.php`) tests.
+- Security and client policy documentation in `docs/SECURITY_CLIENT_POLICIES.md`.
+
 ## [0.7.1] - 2027-01-01
 
 ### Changed

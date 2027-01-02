@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ApiClientPolicy;
 use App\Models\ApiKey;
 use App\Models\GatewayRoute;
 use App\Models\RateLimitPolicy;
@@ -94,11 +95,28 @@ class GatewayConfigBuilder
             ->values()
             ->all();
 
+        $clientPolicies = ApiClientPolicy::query()
+            ->where('is_active', true)
+            ->whereHas('client', fn ($query) => $query->where('is_active', true))
+            ->orderBy('api_client_id')
+            ->get()
+            ->map(fn (ApiClientPolicy $policy): array => [
+                'api_client_id' => $policy->api_client_id,
+                'is_active' => $policy->is_active,
+                'allowed_upstream_ids' => $policy->allowed_upstream_ids,
+                'allowed_route_ids' => $policy->allowed_route_ids,
+                'allowed_methods' => $policy->allowed_methods,
+                'allowed_paths' => $policy->allowed_paths,
+            ])
+            ->values()
+            ->all();
+
         $core = [
             'routes' => $routes,
             'upstreams' => $upstreams,
             'rate_limit_policies' => $rateLimitPolicies,
             'api_keys' => $apiKeys,
+            'client_policies' => $clientPolicies,
         ];
 
         $version = hash('sha256', (string) json_encode($core, JSON_THROW_ON_ERROR));

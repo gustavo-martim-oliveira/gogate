@@ -28,6 +28,7 @@ type RemoteConfig struct {
 	Upstreams           []RemoteUpstream        `json:"upstreams"`
 	RateLimitPolicies   []RemoteRateLimitPolicy `json:"rate_limit_policies"`
 	APIKeys             []RemoteAPIKey          `json:"api_keys"`
+	ClientPolicies      []RemoteClientPolicy    `json:"client_policies"`
 }
 
 // RemoteRoute represents an active route entry from the Control Plane.
@@ -87,14 +88,36 @@ type RemoteAPIKey struct {
 	ExpiresAt      *string `json:"expires_at"`
 }
 
+// RemoteClientPolicy represents optional restrictive access rules for an API client.
+// Pointer slices distinguish an unrestricted dimension (nil) from an explicit empty restriction (deny all).
+type RemoteClientPolicy struct {
+	APIClientID        int64     `json:"api_client_id"`
+	IsActive           bool      `json:"is_active"`
+	AllowedUpstreamIDs *[]int64  `json:"allowed_upstream_ids"`
+	AllowedRouteIDs    *[]int64  `json:"allowed_route_ids"`
+	AllowedMethods     *[]string `json:"allowed_methods"`
+	AllowedPaths       *[]string `json:"allowed_paths"`
+}
+
+// ClientPolicy is the compiled, immutable view of a client's access restrictions.
+type ClientPolicy struct {
+	APIClientID         int64
+	IsActive            bool
+	AllowedUpstreamIDs  map[int64]struct{}
+	AllowedRouteIDs     map[int64]struct{}
+	AllowedMethods      map[string]struct{}
+	AllowedPathMatchers []router.PathMatcher
+}
+
 // Snapshot is an immutable, validated in-memory view of the gateway configuration.
 type Snapshot struct {
-	Version       string
-	GeneratedAt   time.Time
-	Routes        []router.Route
-	Upstreams     map[int64]RemoteUpstream
-	Policies      map[int64]RemoteRateLimitPolicy
-	APIKeysByHash map[string]APIKeyRecord
+	Version         string
+	GeneratedAt     time.Time
+	Routes          []router.Route
+	Upstreams       map[int64]RemoteUpstream
+	Policies        map[int64]RemoteRateLimitPolicy
+	APIKeysByHash   map[string]APIKeyRecord
+	ClientPolicies  map[int64]ClientPolicy
 }
 
 // APIKeyRecord stores parsed API key data indexed by SHA-256 hash.
@@ -195,6 +218,7 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 		"routes", len(snap.Routes),
 		"upstreams", len(snap.Upstreams),
 		"api_keys", len(snap.APIKeysByHash),
+		"client_policies", len(snap.ClientPolicies),
 	)
 
 	return nil
@@ -397,14 +421,87 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 		})
 	}
 
+	clientPolicies, err := compileClientPolicies(remote.ClientPolicies)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Snapshot{
-		Version:       remote.Version,
-		GeneratedAt:   generatedAt,
-		Routes:        routes,
-		Upstreams:     upstreams,
-		Policies:      policies,
-		APIKeysByHash: keys,
+		Version:        remote.Version,
+		GeneratedAt:    generatedAt,
+		Routes:         routes,
+		Upstreams:      upstreams,
+		Policies:       policies,
+		APIKeysByHash:  keys,
+		ClientPolicies: clientPolicies,
 	}, nil
+}
+
+func compileClientPolicies(remote []RemoteClientPolicy) (map[int64]ClientPolicy, error) {
+	compiled := make(map[int64]ClientPolicy, len(remote))
+	validMethods := map[string]struct{}{
+		"GET": {}, "POST": {}, "PUT": {}, "PATCH": {}, "DELETE": {}, "OPTIONS": {}, "HEAD": {},
+	}
+
+	for _, raw := range remote {
+		if raw.APIClientID <= 0 {
+			return nil, errors.New("client policy has invalid api_client_id")
+		}
+		if _, exists := compiled[raw.APIClientID]; exists {
+			return nil, fmt.Errorf("duplicate client policy for api_client_id %d", raw.APIClientID)
+		}
+		if !raw.IsActive {
+			continue
+		}
+
+		policy := ClientPolicy{
+			APIClientID: raw.APIClientID,
+			IsActive:    true,
+		}
+
+		if raw.AllowedUpstreamIDs != nil {
+			policy.AllowedUpstreamIDs = make(map[int64]struct{}, len(*raw.AllowedUpstreamIDs))
+			for _, id := range *raw.AllowedUpstreamIDs {
+				if id <= 0 {
+					return nil, fmt.Errorf("client policy %d has invalid upstream id %d", raw.APIClientID, id)
+				}
+				policy.AllowedUpstreamIDs[id] = struct{}{}
+			}
+		}
+		if raw.AllowedRouteIDs != nil {
+			policy.AllowedRouteIDs = make(map[int64]struct{}, len(*raw.AllowedRouteIDs))
+			for _, id := range *raw.AllowedRouteIDs {
+				if id <= 0 {
+					return nil, fmt.Errorf("client policy %d has invalid route id %d", raw.APIClientID, id)
+				}
+				policy.AllowedRouteIDs[id] = struct{}{}
+			}
+		}
+		if raw.AllowedMethods != nil {
+			policy.AllowedMethods = make(map[string]struct{}, len(*raw.AllowedMethods))
+			for _, method := range *raw.AllowedMethods {
+				upper := strings.ToUpper(strings.TrimSpace(method))
+				if _, ok := validMethods[upper]; !ok {
+					return nil, fmt.Errorf("client policy %d has invalid HTTP method %q", raw.APIClientID, method)
+				}
+				policy.AllowedMethods[upper] = struct{}{}
+			}
+		}
+		if raw.AllowedPaths != nil {
+			policy.AllowedPathMatchers = make([]router.PathMatcher, 0, len(*raw.AllowedPaths))
+			for _, pattern := range *raw.AllowedPaths {
+				matcher, err := router.CompilePathPattern(pattern)
+				if err != nil {
+					return nil, fmt.Errorf("client policy %d has invalid path %q: %w", raw.APIClientID, pattern, err)
+				}
+				policy.AllowedPathMatchers = append(policy.AllowedPathMatchers, matcher)
+			}
+		}
+
+		compiled[raw.APIClientID] = policy
+	}
+
+	return compiled, nil
 }
 
 func selectPrimaryTargetURL(targets []RemoteTarget) string {

@@ -77,8 +77,83 @@ func (e *MethodNotAllowedError) Unwrap() error {
 	return ErrMethodNotAllowed
 }
 
+// PathMatcher compiles a route-compatible path pattern (exact, {parameters}, /* suffix).
+// It is shared by route resolution and API client path authorization policies.
+type PathMatcher struct {
+	prefix     string
+	isWildcard bool
+	segments   []string
+}
+
+// CompilePathPattern validates and compiles a path pattern using the router syntax.
+func CompilePathPattern(pattern string) (PathMatcher, error) {
+	trimmed := strings.TrimSpace(pattern)
+	if trimmed == "" || !strings.HasPrefix(trimmed, "/") {
+		return PathMatcher{}, errors.New("path pattern must start with /")
+	}
+	normalized := normalizePath(trimmed)
+	isWildcard := false
+	prefix := normalized
+
+	if strings.HasSuffix(normalized, "/*") {
+		isWildcard = true
+		prefix = strings.TrimSuffix(normalized, "/*")
+		if prefix == "" {
+			prefix = "/"
+		}
+		if strings.Contains(prefix, "*") {
+			return PathMatcher{}, errors.New("wildcard must only appear as a trailing /* suffix")
+		}
+	} else if strings.Contains(normalized, "*") {
+		return PathMatcher{}, errors.New("wildcard must use /* suffix")
+	}
+
+	segments := splitPath(prefix)
+	for _, segment := range segments {
+		if strings.ContainsAny(segment, "{}") {
+			if !isParameterSegment(segment) || strings.ContainsAny(segment[1:len(segment)-1], "{}") {
+				return PathMatcher{}, errors.New("path parameters must occupy a full segment, for example {id}")
+			}
+		}
+	}
+
+	return PathMatcher{
+		prefix:     prefix,
+		isWildcard: isWildcard,
+		segments:   segments,
+	}, nil
+}
+
+// Match reports whether requestPath matches the compiled pattern.
+func (pm PathMatcher) Match(requestPath string) bool {
+	requestSegments := splitPath(normalizePath(requestPath))
+	if pm.isWildcard {
+		if len(requestSegments) < len(pm.segments) {
+			return false
+		}
+	} else if len(requestSegments) != len(pm.segments) {
+		return false
+	}
+	if pm.prefix == "/" && len(pm.segments) == 0 {
+		return pm.isWildcard || len(requestSegments) == 0
+	}
+	for i, patternSegment := range pm.segments {
+		if isParameterSegment(patternSegment) {
+			if requestSegments[i] == "" {
+				return false
+			}
+			continue
+		}
+		if patternSegment != requestSegments[i] {
+			return false
+		}
+	}
+	return true
+}
+
 type compiledRoute struct {
 	route       Route
+	matcher     PathMatcher
 	prefix      string
 	isWildcard  bool
 	segments    []string
@@ -272,28 +347,17 @@ func LoadRoutesFromFile(path string) ([]Route, error) {
 }
 
 func compileRoute(rt Route) (compiledRoute, error) {
-	normalized := normalizePath(rt.Path)
-	isWildcard := false
-	pattern := normalized
-
-	if strings.HasSuffix(normalized, "/*") {
-		isWildcard = true
-		pattern = strings.TrimSuffix(normalized, "/*")
-		if pattern == "" {
-			pattern = "/"
-		}
-	} else if strings.HasSuffix(normalized, "*") {
-		return compiledRoute{}, errors.New("wildcard must use /* suffix")
+	matcher, err := CompilePathPattern(rt.Path)
+	if err != nil {
+		return compiledRoute{}, err
 	}
-
-	segments := splitPath(pattern)
+	pattern := matcher.prefix
+	isWildcard := matcher.isWildcard
+	segments := matcher.segments
 	literals := 0
 	parameters := 0
 	for _, segment := range segments {
-		if strings.ContainsAny(segment, "{}") {
-			if len(segment) < 3 || !strings.HasPrefix(segment, "{") || !strings.HasSuffix(segment, "}") {
-				return compiledRoute{}, errors.New("path parameters must occupy a full segment, for example {id}")
-			}
+		if isParameterSegment(segment) {
 			parameters++
 			continue
 		}
@@ -338,6 +402,7 @@ func compileRoute(rt Route) (compiledRoute, error) {
 
 	cr := compiledRoute{
 		route:       rt,
+		matcher:     matcher,
 		prefix:      pattern,
 		isWildcard:  isWildcard,
 		segments:    segments,
@@ -536,29 +601,7 @@ func buildConsistentRing(targets []target) []ringEntry {
 }
 
 func (cr *compiledRoute) matchesPath(requestPath string) bool {
-	requestSegments := splitPath(requestPath)
-	if cr.isWildcard {
-		if len(requestSegments) < len(cr.segments) {
-			return false
-		}
-	} else if len(requestSegments) != len(cr.segments) {
-		return false
-	}
-	if cr.prefix == "/" && len(cr.segments) == 0 {
-		return cr.isWildcard || len(requestSegments) == 0
-	}
-	for i, patternSegment := range cr.segments {
-		if isParameterSegment(patternSegment) {
-			if requestSegments[i] == "" {
-				return false
-			}
-			continue
-		}
-		if patternSegment != requestSegments[i] {
-			return false
-		}
-	}
-	return true
+	return cr.matcher.Match(requestPath)
 }
 
 func (cr *compiledRoute) matchesMethod(method string) bool {

@@ -6,6 +6,7 @@ use App\Livewire\Concerns\AuthorizesAdminActions;
 use App\Models\ApiClient;
 use App\Models\ApiKey;
 use App\Models\AuditLog;
+use App\Models\GatewayClientMetric;
 use App\Models\GatewayRequestLog;
 use App\Models\GatewayRoute;
 use App\Models\GatewayTargetMetric;
@@ -41,6 +42,8 @@ class SystemOverview extends Component
 
     public string $statusFilter = '';
 
+    public string $clientFilter = '';
+
     public function mount(): void
     {
         $this->authorizePermission('dashboard.view');
@@ -65,6 +68,7 @@ class SystemOverview extends Component
         $this->routeFilter = '';
         $this->targetFilter = '';
         $this->statusFilter = '';
+        $this->clientFilter = '';
     }
 
     public function render(
@@ -94,6 +98,9 @@ class SystemOverview extends Component
         }
         if (ctype_digit($this->statusFilter)) {
             $recentRequests->where('response_status', (int) $this->statusFilter);
+        }
+        if (ctype_digit($this->clientFilter)) {
+            $recentRequests->where('api_client_id', (int) $this->clientFilter);
         }
         $totalRecent = (clone $recentRequests)->count();
         $errorsRecent = (clone $recentRequests)->where('response_status', '>=', 400)->count();
@@ -150,6 +157,9 @@ class SystemOverview extends Component
             'dateFrom' => $since->toIso8601String(),
             'dateTo' => now()->toIso8601String(),
         ];
+        if (ctype_digit($this->clientFilter)) {
+            $analyticsFilters['apiClient'] = $this->clientFilter;
+        }
 
         return view('livewire.dashboard.system-overview', [
             'stats' => [
@@ -172,6 +182,7 @@ class SystemOverview extends Component
                 'requests_per_minute' => $perMinute,
                 'recent_successes' => $successRecent,
                 'recent_errors' => $errorsRecent,
+                'blocked_requests' => (clone $recentRequests)->whereNotNull('block_reason')->count(),
                 'error_rate' => $totalRecent > 0 ? round($errorsRecent / $totalRecent * 100, 2) : 0,
                 'average_latency_recent_ms' => $latencyRows->isNotEmpty() ? (int) round($latencyRows->avg()) : 0,
                 'p95_latency_ms' => $p95,
@@ -192,7 +203,15 @@ class SystemOverview extends Component
                 ->orderByDesc('bucket_at')
                 ->limit(50)
                 ->get(),
+            'clientConsumption' => $requestLogAnalytics->clients($analyticsFilters),
+            'clientMetrics' => GatewayClientMetric::query()
+                ->when(ctype_digit($this->clientFilter), fn ($query) => $query->where('api_client_id', (int) $this->clientFilter))
+                ->where('bucket_at', '>=', $since)
+                ->orderByDesc('bucket_at')
+                ->limit(50)
+                ->get(),
             'upstreamOptions' => Upstream::query()->orderBy('name')->get(['id', 'name']),
+            'clientOptions' => ApiClient::query()->orderBy('name')->get(['id', 'name']),
             'routeOptions' => GatewayRoute::query()->orderBy('name')->get(['id', 'name']),
             'serviceHealth' => [
                 'gateway' => $gatewayHealth,
