@@ -44,6 +44,8 @@ type Route struct {
 	TargetRateLimitMaxRequests   []int    `json:"target_rate_limit_max_requests,omitempty"`
 	TargetRateLimitWindowSeconds []int    `json:"target_rate_limit_window_seconds,omitempty"`
 	Algorithm                    string   `json:"algorithm,omitempty"`
+	FailbackStrategy             string   `json:"failback_strategy,omitempty"`
+	ManualReintegratedAt         []string `json:"manual_reintegrated_at,omitempty"`
 	RequireAPIKey                bool     `json:"require_api_key,omitempty"`
 	RateLimitPolicyID            string   `json:"rate_limit_policy_id,omitempty"`
 	StripPrefix                  bool     `json:"strip_prefix"`
@@ -318,13 +320,19 @@ func (r *Router) Routes() []health.TargetRecord {
 			if j < len(route.TargetNames) {
 				targetName = route.TargetNames[j]
 			}
+			var manualReintegratedAt string
+			if j < len(route.ManualReintegratedAt) {
+				manualReintegratedAt = route.ManualReintegratedAt[j]
+			}
 			records = append(records, health.TargetRecord{
-				TargetID:     targetID,
-				UpstreamID:   route.UpstreamID,
-				UpstreamName: targetName,
-				RouteName:    route.Name,
-				URL:          url,
-				State:        state,
+				TargetID:             targetID,
+				UpstreamID:           route.UpstreamID,
+				UpstreamName:         targetName,
+				RouteName:            route.Name,
+				URL:                  url,
+				State:                state,
+				FailbackStrategy:     route.FailbackStrategy,
+				ManualReintegratedAt: manualReintegratedAt,
 			})
 		}
 	}

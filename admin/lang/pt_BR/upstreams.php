@@ -26,4 +26,28 @@ return [
         'ip_hash' => 'Mantém afinidade do IP normalizado com o mesmo Target.',
         'consistent_hash' => 'Usa hash consistente para limitar redistribuição ao alterar Targets.',
     ],
+    'failback_strategy' => 'Estratégia de Failback',
+    'failback_strategies' => [
+        'immediate' => [
+            'label' => 'Imediato',
+            'description' => 'Reintegra o Target assim que voltar a responder com sucesso.',
+        ],
+        'gradual' => [
+            'label' => 'Gradual',
+            'description' => 'Reintegra após sucessos consecutivos e tempo de estabilização.',
+        ],
+        'manual' => [
+            'label' => 'Manual',
+            'description' => 'Mantém o Target em RECOVERING até intervenção manual do administrador.',
+        ],
+    ],
+    'reintegrate' => 'Reintegrar',
+    'target_reintegrated' => 'Target reintegrado manualmente como HEALTHY.',
+    'trusted_proxies_title' => 'Proxies Confiáveis (Afinidade de IP)',
+    'trusted_proxies_description' => 'Define IPs/CIDRs confiáveis para extração segura de X-Forwarded-For / X-Real-IP em IP Hash e Consistent Hash.',
+    'trusted_proxies_enabled' => 'Confiar nos proxies configurados',
+    'trusted_proxies_cidrs' => 'CIDRs ou IPs confiáveis (um por linha)',
+    'trusted_proxies_hint' => 'Se o IP de conexão direta não estiver nesta lista, cabeçalhos X-Forwarded-For e X-Real-IP são ignorados.',
+    'trusted_proxies_saved' => 'Configuração de proxies confiáveis salva com sucesso.',
+    'invalid_trusted_proxy_cidr' => 'IP ou CIDR inválido: :value',
 ];

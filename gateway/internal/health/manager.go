@@ -38,9 +38,12 @@ type TargetRecord struct {
 	UpstreamName       string
 	RouteName          string
 	URL                string
-	State              UpstreamState
-	Circuit            CircuitState
-	ConsecutiveFails   int
+	State                    UpstreamState
+	Circuit                  CircuitState
+	FailbackStrategy         string
+	ManualReintegratedAt     string
+	lastManualReintegration  time.Time
+	ConsecutiveFails         int
 	RecoverySuccesses  int
 	LastCheck          time.Time
 	LastLatency        time.Duration
@@ -160,21 +163,48 @@ func (m *Manager) SyncTargets(targets []TargetRecord) {
 			existing.UpstreamID = incoming.UpstreamID
 			existing.UpstreamName = incoming.UpstreamName
 			existing.RouteName = incoming.RouteName
+			if incoming.FailbackStrategy != "" {
+				existing.FailbackStrategy = incoming.FailbackStrategy
+			}
+			if incoming.ManualReintegratedAt != "" {
+				if parsed, err := time.Parse(time.RFC3339, incoming.ManualReintegratedAt); err == nil {
+					if parsed.After(existing.lastManualReintegration) && (existing.State == StateRecovering || existing.State == StateUnhealthy) {
+						existing.lastManualReintegration = parsed
+						existing.State = StateHealthy
+						existing.Circuit = CircuitClosed
+						existing.ConsecutiveFails = 0
+						existing.RecoverySuccesses = 0
+						existing.LastRecovery = time.Now().UTC()
+					}
+				}
+			}
 			continue
 		}
 		state := incoming.State
 		if state != StateUnhealthy && state != StateRecovering {
 			state = StateHealthy
 		}
+		strategy := incoming.FailbackStrategy
+		if strategy == "" {
+			strategy = "gradual"
+		}
+		var lastManual time.Time
+		if incoming.ManualReintegratedAt != "" {
+			if parsed, err := time.Parse(time.RFC3339, incoming.ManualReintegratedAt); err == nil {
+				lastManual = parsed
+			}
+		}
 		m.targets[incoming.URL] = &TargetRecord{
-			TargetID:         incoming.TargetID,
-			UpstreamID:       incoming.UpstreamID,
-			UpstreamName:     incoming.UpstreamName,
-			RouteName:        incoming.RouteName,
-			URL:              incoming.URL,
-			State:            state,
-			Circuit:          CircuitClosed,
-			ConsecutiveFails: 0,
+			TargetID:                incoming.TargetID,
+			UpstreamID:              incoming.UpstreamID,
+			UpstreamName:            incoming.UpstreamName,
+			RouteName:               incoming.RouteName,
+			URL:                     incoming.URL,
+			State:                   state,
+			Circuit:                 CircuitClosed,
+			FailbackStrategy:        strategy,
+			lastManualReintegration: lastManual,
+			ConsecutiveFails:        0,
 		}
 	}
 	for url := range m.targets {
@@ -338,14 +368,27 @@ func (m *Manager) RecordSuccess(url, requestID string) bool {
 
 	if record.State == StateUnhealthy || record.State == StateRecovering ||
 		record.Circuit == CircuitHalfOpen || record.Circuit == CircuitOpen {
-		record.RecoverySuccesses++
-		record.State = StateRecovering
-		if record.RecoverySuccesses >= m.options.RecoverySuccesses &&
-			(record.OpenedAt.IsZero() || time.Since(record.OpenedAt) >= m.options.OpenDuration) {
+		strategy := strings.ToLower(strings.TrimSpace(record.FailbackStrategy))
+		switch strategy {
+		case "immediate":
 			record.State = StateHealthy
 			record.Circuit = CircuitClosed
 			record.RecoverySuccesses = 0
 			record.LastRecovery = time.Now().UTC()
+		case "manual":
+			record.RecoverySuccesses++
+			record.State = StateRecovering
+			// Stay in RECOVERING until an administrator triggers manual reintegration.
+		default: // "gradual"
+			record.RecoverySuccesses++
+			record.State = StateRecovering
+			if record.RecoverySuccesses >= m.options.RecoverySuccesses &&
+				(record.OpenedAt.IsZero() || time.Since(record.OpenedAt) >= m.options.OpenDuration) {
+				record.State = StateHealthy
+				record.Circuit = CircuitClosed
+				record.RecoverySuccesses = 0
+				record.LastRecovery = time.Now().UTC()
+			}
 		}
 	} else if record.State != StateHealthy {
 		record.State = StateHealthy

@@ -1,3 +1,11 @@
+ [0.9.0] - 2027-01-02
+
+### Added
+- Trusted proxy configuration for safe client IP affinity behind proxies (X-Forwarded-For/X-Real-IP).
+- Failback strategies (Immediate, Gradual, Manual) with manual target reintegration.
+- Gateway support for failback strategy and manual reintegration timestamp propagation.
+- Admin UI controls and translations (pt_BR, en, ru).
+
 # Changelog
 
 ## [0.8.0] - 2027-01-01

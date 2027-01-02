@@ -2,8 +2,12 @@
 
 namespace App\Livewire\Upstreams;
 
+use App\Enums\FailbackStrategy;
 use App\Enums\LoadBalancerAlgorithm;
 use App\Livewire\Concerns\AuthorizesAdminActions;
+use App\Models\Incident;
+use App\Models\IncidentEvent;
+use App\Models\IntegrationSetting;
 use App\Models\Upstream;
 use App\Models\UpstreamTarget;
 use App\Services\UpstreamUrlValidator;
@@ -29,6 +33,8 @@ class Index extends Component
     public string $description = '';
 
     public string $algorithm = 'round_robin';
+
+    public string $failbackStrategy = 'gradual';
 
     public bool $isActive = true;
 
@@ -70,9 +76,19 @@ class Index extends Component
 
     public ?string $errorMessage = null;
 
+    // Trusted proxies for IP affinity (ip_hash / consistent_hash)
+    public bool $trustedProxiesEnabled = false;
+
+    public string $trustedProxiesCidrs = '';
+
     public function mount(): void
     {
         $this->authorizePermission('upstreams.view');
+        $trusted = IntegrationSetting::query()->where('key', 'trusted_proxies')->first();
+        if ($trusted) {
+            $this->trustedProxiesEnabled = $trusted->enabled;
+            $this->trustedProxiesCidrs = implode("\n", (array) ($trusted->config['cidrs'] ?? []));
+        }
     }
 
     #[On('gogate-incident-alert')]
@@ -90,6 +106,7 @@ class Index extends Component
             'name' => ['required', 'string', 'max:120', Rule::unique('upstreams', 'name')->ignore($this->editingId)],
             'description' => ['nullable', 'string', 'max:500'],
             'algorithm' => ['required', Rule::enum(LoadBalancerAlgorithm::class)],
+            'failbackStrategy' => ['required', Rule::enum(FailbackStrategy::class)],
             'isActive' => ['boolean'],
             'requireApiKey' => ['boolean'],
         ]);
@@ -100,6 +117,7 @@ class Index extends Component
                 'name' => $validated['name'],
                 'description' => $validated['description'] ?: null,
                 'algorithm' => $validated['algorithm'],
+                'failback_strategy' => $validated['failbackStrategy'],
                 'is_active' => $validated['isActive'],
                 'require_api_key' => $validated['requireApiKey'],
             ]);
@@ -110,6 +128,7 @@ class Index extends Component
                 'name' => $validated['name'],
                 'description' => $validated['description'] ?: null,
                 'algorithm' => $validated['algorithm'],
+                'failback_strategy' => $validated['failbackStrategy'],
                 'is_active' => $validated['isActive'],
                 'require_api_key' => $validated['requireApiKey'],
             ]);
@@ -131,6 +150,7 @@ class Index extends Component
         $this->name = $upstream->name;
         $this->description = (string) ($upstream->description ?? '');
         $this->algorithm = $upstream->algorithm->value;
+        $this->failbackStrategy = $upstream->failback_strategy?->value ?? FailbackStrategy::Gradual->value;
         $this->isActive = $upstream->is_active;
         $this->requireApiKey = $upstream->require_api_key;
     }
@@ -354,6 +374,83 @@ class Index extends Component
         ]);
     }
 
+    public function reintegrateTarget(int $targetId): void
+    {
+        $this->authorizePermission('upstreams.manage');
+        $this->resetMessages();
+
+        $target = UpstreamTarget::query()->findOrFail($targetId);
+        $now = now();
+        $target->update([
+            'is_healthy' => true,
+            'health_state' => 'HEALTHY',
+            'consecutive_failures' => 0,
+            'last_error' => null,
+            'last_recovery_at' => $now,
+            'manual_reintegrated_at' => $now,
+        ]);
+
+        $openIncident = Incident::query()
+            ->where('upstream_target_id', $target->id)
+            ->whereIn('status', ['OPEN', 'INVESTIGATING'])
+            ->latest('opened_at')
+            ->first();
+
+        if ($openIncident) {
+            $openIncident->update([
+                'status' => 'RESOLVED',
+                'resolved_at' => $now,
+                'duration_ms' => max(0, $now->diffInMilliseconds($openIncident->opened_at)),
+            ]);
+            IncidentEvent::query()->create([
+                'incident_id' => $openIncident->id,
+                'event_type' => 'failback_executed',
+                'severity' => 'info',
+                'result' => 'manual_reintegration',
+                'occurred_at' => $now,
+            ]);
+        }
+
+        $this->audit('upstream_target.reintegrated', 'upstream_target', $target->id, ['url' => $target->url]);
+        $this->feedbackMessage = __('upstreams.target_reintegrated');
+    }
+
+    public function saveTrustedProxies(): void
+    {
+        $this->authorizePermission('upstreams.manage');
+        $this->resetMessages();
+
+        $lines = preg_split('/\r\n|\r|\n/', $this->trustedProxiesCidrs) ?: [];
+        $cidrs = [];
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '') {
+                continue;
+            }
+            if (! $this->isValidCidrOrIp($trimmed)) {
+                $this->addError('trustedProxiesCidrs', __('upstreams.invalid_trusted_proxy_cidr', ['value' => $trimmed]));
+
+                return;
+            }
+            $cidrs[] = $trimmed;
+        }
+        $cidrs = array_values(array_unique($cidrs));
+
+        $setting = IntegrationSetting::query()->updateOrCreate(
+            ['key' => 'trusted_proxies'],
+            [
+                'enabled' => $this->trustedProxiesEnabled,
+                'config' => ['cidrs' => $cidrs],
+            ]
+        );
+
+        $this->audit('trusted_proxies.updated', 'integration_setting', $setting->id, [
+            'enabled' => $this->trustedProxiesEnabled,
+            'cidrs' => $cidrs,
+        ]);
+        $this->feedbackMessage = __('upstreams.trusted_proxies_saved');
+    }
+
     public function deleteTarget(int $targetId): void
     {
         $this->authorizePermission('upstreams.manage');
@@ -378,7 +475,28 @@ class Index extends Component
                 ->paginate(10),
             'allUpstreams' => Upstream::query()->orderBy('name')->get(['id', 'name']),
             'algorithms' => LoadBalancerAlgorithm::cases(),
+            'failbackStrategies' => FailbackStrategy::cases(),
         ]);
+    }
+
+    private function isValidCidrOrIp(string $value): bool
+    {
+        if (! str_contains($value, '/')) {
+            return filter_var($value, FILTER_VALIDATE_IP) !== false;
+        }
+        [$ip, $prefix] = explode('/', $value, 2);
+        if (! ctype_digit($prefix)) {
+            return false;
+        }
+        $mask = (int) $prefix;
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            return $mask >= 0 && $mask <= 32;
+        }
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+            return $mask >= 0 && $mask <= 128;
+        }
+
+        return false;
     }
 
     private function resetUpstreamForm(): void
@@ -387,6 +505,7 @@ class Index extends Component
         $this->name = '';
         $this->description = '';
         $this->algorithm = LoadBalancerAlgorithm::RoundRobin->value;
+        $this->failbackStrategy = FailbackStrategy::Gradual->value;
         $this->isActive = true;
         $this->requireApiKey = false;
     }

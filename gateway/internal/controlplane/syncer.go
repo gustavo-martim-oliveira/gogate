@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type RemoteConfig struct {
 	RateLimitPolicies   []RemoteRateLimitPolicy `json:"rate_limit_policies"`
 	APIKeys             []RemoteAPIKey          `json:"api_keys"`
 	ClientPolicies      []RemoteClientPolicy    `json:"client_policies"`
+	TrustedProxies      []string                `json:"trusted_proxies"`
 }
 
 // RemoteRoute represents an active route entry from the Control Plane.
@@ -46,24 +48,26 @@ type RemoteRoute struct {
 
 // RemoteUpstream represents an upstream group and its backend targets.
 type RemoteUpstream struct {
-	ID            int64          `json:"id"`
-	Name          string         `json:"name"`
-	Algorithm     string         `json:"algorithm"`
-	IsActive      bool           `json:"is_active"`
-	RequireAPIKey bool           `json:"require_api_key"`
-	Targets       []RemoteTarget `json:"targets"`
+	ID               int64          `json:"id"`
+	Name             string         `json:"name"`
+	Algorithm        string         `json:"algorithm"`
+	FailbackStrategy string         `json:"failback_strategy"`
+	IsActive         bool           `json:"is_active"`
+	RequireAPIKey    bool           `json:"require_api_key"`
+	Targets          []RemoteTarget `json:"targets"`
 }
 
 // RemoteTarget represents a single backend instance inside an upstream.
 type RemoteTarget struct {
-	ID                     int64  `json:"id"`
-	URL                    string `json:"url"`
-	Weight                 int    `json:"weight"`
-	IsHealthy              bool   `json:"is_healthy"`
-	IsActive               *bool  `json:"is_active"`
-	Priority               int    `json:"priority"`
-	HealthState            string `json:"health_state"`
-	RateLimitEnabled       bool   `json:"rate_limit_enabled"`
+	ID                     int64   `json:"id"`
+	URL                    string  `json:"url"`
+	Weight                 int     `json:"weight"`
+	IsHealthy              bool    `json:"is_healthy"`
+	IsActive               *bool   `json:"is_active"`
+	Priority               int     `json:"priority"`
+	HealthState            string  `json:"health_state"`
+	ManualReintegratedAt   *string `json:"manual_reintegrated_at"`
+	RateLimitEnabled       bool    `json:"rate_limit_enabled"`
 	RateLimitMaxRequests   int    `json:"rate_limit_max_requests"`
 	RateLimitWindowSeconds int    `json:"rate_limit_window_seconds"`
 }
@@ -118,6 +122,7 @@ type Snapshot struct {
 	Policies        map[int64]RemoteRateLimitPolicy
 	APIKeysByHash   map[string]APIKeyRecord
 	ClientPolicies  map[int64]ClientPolicy
+	TrustedProxies  []netip.Prefix
 }
 
 // APIKeyRecord stores parsed API key data indexed by SHA-256 hash.
@@ -366,6 +371,7 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 		targetRateLimitEnabled := make([]bool, 0, len(activeTargets))
 		targetRateLimitMaxRequests := make([]int, 0, len(activeTargets))
 		targetRateLimitWindowSeconds := make([]int, 0, len(activeTargets))
+		targetManualReintegratedAt := make([]string, 0, len(activeTargets))
 		for _, target := range activeTargets {
 			healthyTargets = append(healthyTargets, target.URL)
 			targetWeights = append(targetWeights, target.Weight)
@@ -389,6 +395,11 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 			targetRateLimitEnabled = append(targetRateLimitEnabled, target.RateLimitEnabled)
 			targetRateLimitMaxRequests = append(targetRateLimitMaxRequests, target.RateLimitMaxRequests)
 			targetRateLimitWindowSeconds = append(targetRateLimitWindowSeconds, target.RateLimitWindowSeconds)
+			reintegratedAt := ""
+			if target.ManualReintegratedAt != nil {
+				reintegratedAt = *target.ManualReintegratedAt
+			}
+			targetManualReintegratedAt = append(targetManualReintegratedAt, reintegratedAt)
 		}
 		rateLimitPolicyID := ""
 		if rt.RateLimitPolicyID != nil {
@@ -414,6 +425,8 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 			TargetRateLimitMaxRequests:   targetRateLimitMaxRequests,
 			TargetRateLimitWindowSeconds: targetRateLimitWindowSeconds,
 			Algorithm:                    up.Algorithm,
+			FailbackStrategy:             normalizeFailbackStrategy(up.FailbackStrategy),
+			ManualReintegratedAt:         targetManualReintegratedAt,
 			RequireAPIKey:                rt.RequireAPIKey || up.RequireAPIKey,
 			RateLimitPolicyID:            rateLimitPolicyID,
 			StripPrefix:                  rt.StripPrefix,
@@ -426,6 +439,11 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 		return nil, err
 	}
 
+	trustedProxies, err := compileTrustedProxies(remote.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Snapshot{
 		Version:        remote.Version,
 		GeneratedAt:    generatedAt,
@@ -434,7 +452,42 @@ func BuildSnapshot(remote RemoteConfig) (*Snapshot, error) {
 		Policies:       policies,
 		APIKeysByHash:  keys,
 		ClientPolicies: clientPolicies,
+		TrustedProxies: trustedProxies,
 	}, nil
+}
+
+func normalizeFailbackStrategy(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "immediate", "manual":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "gradual"
+	}
+}
+
+func compileTrustedProxies(raw []string) ([]netip.Prefix, error) {
+	prefixes := make([]netip.Prefix, 0, len(raw))
+	for _, entry := range raw {
+		trimmed := strings.TrimSpace(entry)
+		if trimmed == "" {
+			continue
+		}
+		if strings.Contains(trimmed, "/") {
+			prefix, err := netip.ParsePrefix(trimmed)
+			if err != nil {
+				return nil, fmt.Errorf("invalid trusted proxy cidr %q: %w", trimmed, err)
+			}
+			prefixes = append(prefixes, prefix)
+			continue
+		}
+		addr, err := netip.ParseAddr(trimmed)
+		if err != nil {
+			return nil, fmt.Errorf("invalid trusted proxy ip %q: %w", trimmed, err)
+		}
+		addr = addr.Unmap()
+		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return prefixes, nil
 }
 
 func compileClientPolicies(remote []RemoteClientPolicy) (map[int64]ClientPolicy, error) {

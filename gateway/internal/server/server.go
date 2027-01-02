@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -353,10 +353,16 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, s.maxBodyBytes)
 	}
 
-	clientIP := r.RemoteAddr
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		clientIP = host
+	var snapshot *controlplane.Snapshot
+	if s.controlPlane != nil {
+		snapshot = s.controlPlane.CurrentSnapshot()
 	}
+
+	var trustedProxies []netip.Prefix
+	if snapshot != nil {
+		trustedProxies = snapshot.TrustedProxies
+	}
+	clientIP := resolveClientIP(r, trustedProxies)
 	match, err := s.router.MatchWithIP(r.Method, r.URL.Path, clientIP)
 	if err != nil {
 		var methodErr *router.MethodNotAllowedError
@@ -380,11 +386,6 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer match.Release()
-
-	var snapshot *controlplane.Snapshot
-	if s.controlPlane != nil {
-		snapshot = s.controlPlane.CurrentSnapshot()
-	}
 
 	originalRequest := r
 	authenticatedRequest, apiKeyHash, authErr := authenticateAPIKey(r, snapshot, match.Route.RequireAPIKey)

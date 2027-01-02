@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ApiClientPolicy;
 use App\Models\ApiKey;
 use App\Models\GatewayRoute;
+use App\Models\IntegrationSetting;
 use App\Models\RateLimitPolicy;
 use App\Models\Upstream;
 
@@ -26,6 +27,7 @@ class GatewayConfigBuilder
                 'id' => $upstream->id,
                 'name' => $upstream->name,
                 'algorithm' => $upstream->algorithm->value,
+                'failback_strategy' => $upstream->failback_strategy?->value ?? 'gradual',
                 'is_active' => $upstream->is_active,
                 'require_api_key' => $upstream->require_api_key,
                 'targets' => $upstream->targets->map(fn ($target): array => [
@@ -36,6 +38,7 @@ class GatewayConfigBuilder
                     'is_active' => $target->is_active,
                     'priority' => $target->priority,
                     'health_state' => $target->health_state,
+                    'manual_reintegrated_at' => $target->manual_reintegrated_at?->toIso8601String(),
                     'rate_limit_enabled' => $target->rate_limit_enabled,
                     'rate_limit_max_requests' => $target->rate_limit_max_requests,
                     'rate_limit_window_seconds' => $target->rate_limit_window_seconds,
@@ -111,12 +114,18 @@ class GatewayConfigBuilder
             ->values()
             ->all();
 
+        $trustedProxiesSetting = IntegrationSetting::query()->where('key', 'trusted_proxies')->first();
+        $trustedProxies = $trustedProxiesSetting && $trustedProxiesSetting->enabled
+            ? array_values(array_filter((array) ($trustedProxiesSetting->config['cidrs'] ?? [])))
+            : [];
+
         $core = [
             'routes' => $routes,
             'upstreams' => $upstreams,
             'rate_limit_policies' => $rateLimitPolicies,
             'api_keys' => $apiKeys,
             'client_policies' => $clientPolicies,
+            'trusted_proxies' => $trustedProxies,
         ];
 
         $version = hash('sha256', (string) json_encode($core, JSON_THROW_ON_ERROR));

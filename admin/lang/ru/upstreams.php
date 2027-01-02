@@ -26,4 +26,28 @@ return [
         'ip_hash' => 'Сохраняет привязку нормализованного IP-адреса к одному Target.',
         'consistent_hash' => 'Использует согласованное хеширование для ограничения перераспределения при изменении Targets.',
     ],
+    'failback_strategy' => 'Стратегия Failback',
+    'failback_strategies' => [
+        'immediate' => [
+            'label' => 'Немедленный',
+            'description' => 'Возвращает Target в работу сразу после первого успешного ответа.',
+        ],
+        'gradual' => [
+            'label' => 'Постепенный',
+            'description' => 'Возвращает Target после серии успешных проверок и окна стабилизации.',
+        ],
+        'manual' => [
+            'label' => 'Ручной',
+            'description' => 'Удерживает Target в RECOVERING до ручного подтверждения администратором.',
+        ],
+    ],
+    'reintegrate' => 'Вернуть в строй',
+    'target_reintegrated' => 'Target вручную возвращён в состояние HEALTHY.',
+    'trusted_proxies_title' => 'Доверенные прокси (привязка по IP)',
+    'trusted_proxies_description' => 'Задаёт доверенные IP/CIDR для безопасного извлечения X-Forwarded-For / X-Real-IP в IP Hash и Consistent Hash.',
+    'trusted_proxies_enabled' => 'Доверять настроенным прокси',
+    'trusted_proxies_cidrs' => 'Доверенные CIDR или IP (по одному на строку)',
+    'trusted_proxies_hint' => 'Если прямой IP подключения не входит в список, заголовки X-Forwarded-For и X-Real-IP игнорируются.',
+    'trusted_proxies_saved' => 'Настройки доверенных прокси успешно сохранены.',
+    'invalid_trusted_proxy_cidr' => 'Некорректный IP или CIDR: :value',
 ];

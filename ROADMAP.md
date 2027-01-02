@@ -1,6 +1,6 @@
-# GoGate Roadmap
+GoGate Roadmap
 
-Versão atual: **0.8.0**
+Versão atual: **0.9.0**
 
 **GoGate — Open Source API Gateway & Load Balancer**
 
@@ -59,8 +59,8 @@ Estados: **Concluído**, **Em andamento** e **Planejado**.
 - [x] **Concluído**: Estados HEALTHY, UNHEALTHY e RECOVERING.
 - [x] **Concluído**: Recuperação gradual com sucessos consecutivos.
 - [x] **Concluído**: Bloqueio de retry em métodos não idempotentes, salvo configuração ou `Idempotency-Key`.
-- [ ] **Planejado**: Resolver afinidade confiável quando o Gateway ficar atrás de proxies configuráveis.
-- [ ] **Planejado**: Estratégias explícitas de failback.
+- [x] **Concluído**: Afinidade confiável atrás de proxies configuráveis (trusted proxies para X-Forwarded-For/X-Real-IP).
+- [x] **Concluído**: Estratégias explícitas de failback (Immediate, Gradual, Manual).
 - [x] **Concluído**: Métricas individuais por target com requisições, sucesso, erro, latência, timeouts, falhas de conexão e failovers.
 
 
